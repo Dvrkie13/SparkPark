@@ -87,8 +87,8 @@ Where your game and saves are kept
   game\SparkParkGame.exe   the game, built on your PC
   game\R8AE01\             the files from your disc; your saves are in nand\
   game\settings.ini        your settings
-  game\languages\         language packs you made (from your own JP/EU disc)
-  game	extures\          texture packs you added
+  game\languages\          language packs you made (from your own JP/EU disc)
+  game\textures\           texture packs you added
   build.json               says the build is complete, and by which version
   backups\                 copies of your saves, made before each rebuild
   logs\build.log           what the builder did (look here if a build fails)
