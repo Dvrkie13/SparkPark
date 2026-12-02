@@ -7,5 +7,5 @@
  * SparkPark release. */
 #pragma once
 
-#define SPARKPARK_VERSION "0.3.0-alpha"
+#define SPARKPARK_VERSION "0.4.0-alpha"
 #define SPARKPARK_REPO "Dvrkie13/SparkPark"

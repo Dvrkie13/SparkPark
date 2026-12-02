@@ -4,7 +4,9 @@
 // otherwise it shows the builder page (ui/index.html, made from the design reference by
 // make_ui.py) in a WebView2 window and runs the real steps behind its button:
 //   pick  -> file picker -> the disc check (disc_verify.c, upstream's, one path for every
-//            platform): "dtk disc info" refuses another game, region or revision; "dtk disc
+//            platform): the file (an NKit ISO or an image cut short is refused), then
+//            "dtk disc info" refuses another game, region or revision (a JP/EU disc only
+//            ever goes to the game's own language-pack import); "dtk disc
 //            verify" against Redump: an image that differs (WBFS, scrubbed) gets a warning the
 //            player can build past, or go back from (Esc / B);
 //   build -> extract (dtk) -> main.dol checked (a patched one is refused)
@@ -246,6 +248,8 @@ static std::string short_reason(disc_result r, const char* msg) {
     }
     case DISC_WRONG_REVISION: return "Wrong revision: SparkPark needs the first release (Rev 0) of the USA disc.";
     case DISC_WRONG_CODE: return "That copy's game code is patched or modded. Use an unmodified copy of your disc.";
+    case DISC_INCOMPLETE: return "That disc image is incomplete (only partly copied or downloaded). Copy it again.";
+    case DISC_NKIT: return "That's an NKit ISO, which can't be read. Recover it to a full ISO, or use an RVZ/ISO/WBFS.";
     default: return "That file couldn't be read as a disc image. Pick an ISO, RVZ or WBFS.";
     }
 }
@@ -273,8 +277,22 @@ static void verify_thread(std::wstring iso) {
     std::string info, verify;
     char msg[512] = "";
     log_line("== disc check: " + narrow(iso));
-    int rc = run(q(dtk) + L" disc info " + q(iso), {}, {}, nullptr, nullptr, &info);
-    disc_result r = rc == -1 ? DISC_UNREADABLE : disc_check_info(info.c_str(), msg, sizeof msg);
+    // The file itself first (upstream v0.1.6): an NKit ISO or an image cut short is refused.
+    disc_result r = DISC_OK;
+    if (FILE* f = _wfopen(iso.c_str(), L"rb")) {
+        r = disc_check_file(
+            [](void* user, uint64_t offset, void* out, size_t len) -> int {
+                FILE* fp = (FILE*)user;
+                return _fseeki64(fp, (long long)offset, SEEK_SET) == 0 && fread(out, 1, len, fp) == len;
+            },
+            f, (uint64_t)size, msg, sizeof msg);
+        fclose(f);
+    }
+    int rc = 0;
+    if (r == DISC_OK) {
+        rc = run(q(dtk) + L" disc info " + q(iso), {}, {}, nullptr, nullptr, &info);
+        r = rc == -1 ? DISC_UNREADABLE : disc_check_info(info.c_str(), msg, sizeof msg);
+    }
     if (r != DISC_OK) {
         std::string why = rc == -1 ? "Couldn't start tools\\dtk.exe, which reads disc images. Is the SparkPark folder complete?"
                                    : short_reason(r, msg);
