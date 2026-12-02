@@ -33,8 +33,12 @@
 0x8022FB90 __AXGetAuxBOutput  # hle_audio.c: where the DSP mixes the aux buses
 0x8022FC30 __AXGetAuxCInput  # hle_audio.c: where the DSP mixes the aux buses
 0x8022FC70 __AXGetAuxCOutput  # hle_audio.c: where the DSP mixes the aux buses
+0x801E98B0 SoundArchiveLoader_LoadGroup  # hle_audio.c: says when a group doesn't fit
+0x801EA920 SoundArchivePlayer_SetupSoundPlayer  # hle_audio.c: where the players are
+0x801DC720 BasicSound_UpdateParam  # hle_audio.c: music, effects and cries volumes
 0x801741F0 fn_801741F0  # hle_game.c: logs scene changes
 0x80173E10 SceneSpecializerStrap::RunSystem  # hle_game.c: leave as soon as the park has loaded
+0x8016ED00 SceneSpecializerHold::RunUpdate  # hle_game.c: Hold ends on its first frame
 0x80247F10 WPADProbe  # hle_wpad.c: remote 0 connected, the rest absent
 0x80248030 WPADSetConnectCallback  # hle_wpad.c
 0x802480C0 WPADSetExtensionCallback  # hle_wpad.c
@@ -75,7 +79,6 @@
 0x802EE5D0 fscript::Run  # hle_pause.c: whether the password screen is up
 0x80125F70 nsDelhi::nsMenu::MenuScriptStartMenu::syscall0x15  # hle_pause.c: all the passwords at once
 0x80171630 SceneSpecializerPark::RunBegin  # hle_game.c: entering a minigame for testing
-0x8016C950 SceneManager::fn_8016C950  # hle_game.c: no second switch to Hold after leaving Strap early
 0x801081C0 resident_messageId_to_string  # hle_text.c: minigame instructions for the PC controls
 0x80109630 fn_80109630  # hle_modifiers.c: dialogue speed
 0x801279B0 nsDelhi::nsGlobal::OtherDataSingleMode::virt0x58  # hle_modifiers.c: berry modifiers
@@ -89,3 +92,36 @@
 0x8001D5B0 nsDelhi::nsCamera::CameraFirstPerson::virt0x18  # hle_camera.c: turned by the right stick and mouse
 0x801CDCE0 fn_801CDCE0  # hle_gx.c: the minimap marked for the second screen
 0x80127820 nsDelhi::nsGlobal::OtherDataSingleMode::set_target_zone_data  # hle_game.c: starting in a zone for testing
+0x802E4580 FAInit  # hle_sd.c: the SD card, kept in memory: no driver started
+0x802E4050 FAAttach  # hle_sd.c: a card always in the slot
+0x802E4300 FADetach  # hle_sd.c
+0x802E46C0 fn_802E46C0  # hle_sd.c: mount
+0x802E42B0 fn_802E42B0  # hle_sd.c: the media check after a failed mount
+0x802E4650 FAIsWriteProtected  # hle_sd.c
+0x802E48A0 FAUnmount  # hle_sd.c
+0x802E4550 fn_802E4550  # hle_sd.c: devinf (free space)
+0x802E43B0 FAErrnum  # hle_sd.c
+0x802E46F0 fn_802E46F0  # hle_sd.c: opendir
+0x802E4250 fn_802E4250  # hle_sd.c: closedir
+0x802E4690 FAMkdir  # hle_sd.c
+0x802E4870 FARemove  # hle_sd.c
+0x802E4510 FAFstat  # hle_sd.c
+0x802E44B0 FAFsfirst  # hle_sd.c
+0x802E44E0 FAFsnext  # hle_sd.c
+0x802E4450 FAFopen  # hle_sd.c
+0x802E4280 FACreate  # hle_sd.c
+0x802E43F0 fn_802E43F0  # hle_sd.c: fclose: a photo written is saved where the player chooses
+0x802E4420 FAFclose  # hle_sd.c: fgetsize (the symbol's name is fclose's)
+0x802E4480 FAFseek  # hle_sd.c
+0x802E4540 pfstub_fwrite_thunk  # hle_sd.c: fwrite
+0x80127390 nsDelhi::nsGlobal::FriendNoteSaveDataOne::mark_as_friend  # hle_autosave.c: a friend made
+0x801827C0 nsDelhi::nsGlobal::GlobalManager::syscall0x15  # hle_autosave.c: the Pad's save while an autosave is under way
+0x80195F70 fn_80195F70  # hle_lookup.c: resources by name, found natively (area loads)
+0x80196200 fn_80196200  # hle_lookup.c: the same, the other kind
+0x80196030 fn_80196030  # hle_lookup.c: resources by number, found natively
+0x80104EE0 fn_80104EE0  # hle_game.c: RECOMP_STAFF_ROLL, the staff roll started (tests)
+0x80254310 KPADiRead  # hle_menu_input.c: the menus' buttons, held, pressed and let go, at each read
+0x80034D60 fn_80034D60  # hle_menu_input.c: GetKPADStatus, the menus' buttons in it for fn_8012A7F0
+0x8012A7F0 fn_8012A7F0  # hle_menu_input.c: the menus' reading of the remote; the status put back after
+0x80034D50 fn_80034D50  # hle_menu_input.c: GetPadState, whether Pikachu is reading the pad
+0x80170910 fn_80170910  # hle_menu_input.c: RunPause, the menus' buttons in it while the Pad is up

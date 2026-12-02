@@ -75,12 +75,15 @@ typedef struct GXDrawState {
      * ind_scale[i]; matrix m is two rows of S0.10 ints, scaled by 2 to
      * the power ind_mtx_scale[m] - 17. Coordinates are in texels with 7
      * fractional bits, by tc_size (BP 0x30 on: each texture coordinate's
-     * size in texels). */
+     * size in texels). A map is read at such a coordinate by its own size
+     * as GX has it (map_size, BP 0x88 on): not its texture's, which for
+     * an EFB copy is the internal resolution's (the lava's heat haze
+     * showed the picture's top left corner, magnified). */
     int ind_stages, ind_any;
     uint32_t ind_cmd[16];
     int ind_map[4], ind_coord[4], ind_scale[4][2];
     int ind_mtx[3][2][3], ind_mtx_scale[3];
-    int tc_size[8][2];
+    int tc_size[8][2], map_size[8][2];
     /* The matrix indices the vertices carry (bit 0 the position's, bit 1
      * texture coordinates'); the rest are XF's MATINDEX registers' alike
      * for every vertex. */
@@ -88,6 +91,12 @@ typedef struct GXDrawState {
     /* What the draw is of: 0 the game's picture, 1 the minimap, which a
      * second screen shows (gx_fifo.c). */
     int screen;
+    /* On a canvas with margins (gx_canvas, gx_device.h): 1 if the draw is
+     * 3D over the whole picture, shown over the margins too, more of the
+     * world; 2 if it is 2D covering the whole picture (a fade, a
+     * background, an effect's copy of the screen), stretched over it all;
+     * 0 otherwise (2D stays where it is in the picture, in the middle). */
+    int canvas;
     const uint32_t* xf;    /* GX_XF_WORDS words, laid out as above */
     int xf_dirty_lo, xf_dirty_hi; /* words changed since the last draw (lo >= hi: none) */
     /* What the batch draws, the same from frame to frame (its display
@@ -113,8 +122,8 @@ uint32_t gxb_texture(uint64_t key, int pix, int width, int height, int levels, c
 void gxb_texture_update(uint32_t handle, int pix, int width, int height, int levels, const uint8_t* pixels);
 /* The layouts textures may have besides RGBA8, a bit (1 << pix) each. */
 unsigned gxb_texture_pixels(void);
-/* Changes when textures should be made again (the filtering setting
- * changed). */
+/* Changes when textures should be made again (the filtering or
+ * texture pack setting changed). */
 int gxb_texture_generation(void);
 void gxb_texture_free(uint32_t handle);
 /* Draws triangles: count indices from index + first_index, three to a
@@ -144,6 +153,17 @@ void gxb_clear(int color, int alpha, int depth, uint32_t rgba, uint32_t z);
 void gxb_copy_to_texture(uint32_t addr, int x, int y, int w, int h, int fmt, int intensity, int efb_alpha, int stride);
 /* Shows the EFB rectangle the game copied to the XFB. */
 void gxb_present(int x, int y, int w, int h);
+
+/* Texture packs (texpack.c): whether one is on and has pictures, how
+ * many it has, and a texture's replacement, if it has one: fmt, width x
+ * height, its first level's size bytes at data, mipmaps if it has a
+ * mipmap filter, and a colour-indexed one's palette (tlut_size bytes:
+ * all its entries); RGBA8 levels (malloc'd), as many as levels at most,
+ * the first out_w x out_h. */
+int texpack_on(void);
+int texpack_count(void);
+uint8_t* texpack_find(const uint8_t* data, int size, int fmt, int width, int height, int mipmaps, const uint8_t* tlut,
+                      int tlut_size, int levels, int* out_w, int* out_h, int* out_levels);
 
 /* Texture decoding (gx_texture.c). Output is RGBA8, row-major. */
 int gx_texture_size(int fmt, int width, int height);

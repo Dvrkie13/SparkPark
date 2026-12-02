@@ -5,8 +5,8 @@
  * StartMenu (title). Strap sets up the game and starts ParkPrepare, the
  * background load of the park's data, and stays up for a fixed time; Hold
  * then shows for a few more seconds after the load has finished. Here
- * Strap hands over to Hold as soon as the load is done. Hold still runs
- * its course (see f_80173E10). RECOMP_BOOT_SCREENS=1 keeps the original
+ * Strap ends as soon as the load is done, and Hold on its first frame
+ * (see f_8016ED00). RECOMP_BOOT_SCREENS=1 keeps the original
  * screens. */
 #include <math.h>
 #include <stdlib.h>
@@ -14,7 +14,6 @@
 
 #include "hle.h"
 #include "host_input.h"
-
 
 /* Scenes, as indexed by the scene table (0x80337FA8). */
 enum { SCENE_PARK, SCENE_ATTRACTION, SCENE_START_MENU, SCENE_LOBBY, SCENE_STRAP, SCENE_HOLD, SCENE_CHECK_DATA };
@@ -31,41 +30,19 @@ static int keep_boot_screens(void) {
 }
 
 static int sScene = -1;
-static int sSwallowChange;
 
 /* BOOL fn_801741F0(s32 scene): picks the next scene, by index. */
 void f_801741F0(ppc_t* c) {
-    /* The Strap scene's script, still running after f_80173E10 has left
-     * it, picks Hold again when its time is up: see f_8016C950. */
-    if (sLeftStrap == 1 && sScene == SCENE_HOLD && c->r[3] == SCENE_HOLD) {
-        sLeftStrap = 2;
-        sSwallowChange = 1;
-        c->r[3] = 1;
-        return;
-    }
     HLE_LOG("next scene: %d", (int)c->r[3]);
     sScene = (int)c->r[3];
     f_801741F0_orig(c);
 }
 
-/* void SceneManager::fn_8016C950(void): sets fChangeScene (+0x2C), which
- * switches to the scene picked. Not for the Strap script's late switch to
- * Hold (above): coming after the one f_80173E10 made, it would start Hold
- * over, reinitializing the heaps under what the boot screens had loaded.
- * PrepareSceneDat, with every minigame's records, was among it, and the
- * resource manager went on finding the records there: a minigame's lobby
- * then read garbage for them and never got as far as showing the friends
- * to pick from. */
-void f_8016C950(ppc_t* c) {
-    if (sSwallowChange) {
-        sSwallowChange = 0;
-        return;
-    }
-    f_8016C950_orig(c);
-}
-
 /* Whether the scene is a minigame (an attraction). */
 int hle_in_minigame(void) { return sScene == SCENE_ATTRACTION; }
+
+/* Whether the text shown is about a minigame: in one, or in its lobby. */
+int hle_minigame_text(void) { return sScene == SCENE_ATTRACTION || sScene == SCENE_LOBBY; }
 
 /* void AttractionManager::LoadAttractionResources(int index, ...): loads
  * At<index + 1>Dat and Res, the minigame about to start. */
@@ -123,20 +100,35 @@ void f_80171630(ppc_t* c) {
 }
 
 /* void SceneSpecializerStrap::RunSystem(void): runs every frame. Once the
- * park has loaded, does what the Strap scene's script does when its time
- * is up (scene syscall 0x15, subcommands 1 and 2): pick the next scene,
- * Hold, then start the switch. Hold must not be skipped: the game records
- * that it has run, and a new game started before it has goes through Hold
- * after the opening, and Hold always leads to the start menu. (Leaving
- * Hold as soon as it has seen the load done isn't enough either: its
- * script records it at the end.) */
+ * park has loaded, ends the Strap scene, as a minigame's gate ends the
+ * park's (f_80171630). The boot sequencer then goes on to Hold, as it does
+ * when Strap's script ends it. */
 void f_80173E10(ppc_t* c) {
     if (!sLeftStrap && LD32(PARK_PREPARE_STATE) == PARK_PREPARE_DONE && !keep_boot_screens()) {
         sLeftStrap = 1;
-        c->r[3] = SCENE_HOLD;
-        f_801741F0(c);
         f_80019620(c); /* SceneManager::Get */
-        f_8016C950(c); /* sets fChangeScene (+0x2C) */
+        hle_call(c, END_SCENE, c->r[3], 0);
+    }
+}
+
+/* void SceneSpecializerHold::RunUpdate(void): Hold's frames, from its
+ * first. Hold is the one scene built on SceneSpecializerPrepare, whose
+ * Prepare and OnEnter set up what stays loaded from then on (the loading
+ * screen, PrepareSceneDat with every minigame's records), so it can't be
+ * left out; but with the park loaded it has nothing left to wait for, and
+ * ends on its first update. The boot sequencer, which goes on to the start
+ * menu once Hold has ended, must see it end: switching to the start menu
+ * any other way leaves it waiting on Hold, and the first scene to end
+ * after (the start menu, a game picked) went to Hold and back to the
+ * title, a new game after its opening. */
+void f_8016ED00(ppc_t* c) {
+    static int left;
+    f_8016ED00_orig(c);
+    if (!left && sLeftStrap && LD32(PARK_PREPARE_STATE) == PARK_PREPARE_DONE) {
+        left = 1;
+        HLE_LOG("boot: Hold ended");
+        f_80019620(c); /* SceneManager::Get */
+        hle_call(c, END_SCENE, c->r[3], 0);
     }
 }
 
@@ -229,34 +221,28 @@ void hle_set_frame_rate(int fps) {
 
 /* Movies: the scripts open one (ThpManager syscall 0, with a loop flag),
  * then poll its state (syscall 5: 2 while playing, 3 once finished)
- * before closing it. RECOMP_SKIP_MOVIES=1 reports a movie that doesn't
- * loop as finished after about a second of playing, which skips the 56 s
- * opening for testing; the looping title background plays as usual.
+ * before closing it. Holding + for half a second reports a movie that
+ * doesn't loop as finished, which skips it (no sooner than about a second
+ * in); RECOMP_SKIP_MOVIES=1 does that by itself, which skips the 56 s
+ * opening for testing. The looping title background plays as usual.
  * (Reporting it finished at once closed the player while it was still
  * starting, and the game then waited forever.) */
 enum { THP_SYS_OPEN = 0, THP_SYS_STATE = 5, THP_PLAYING = 2, THP_FINISHED = 3 };
 #define SKIP_AFTER_POLLS 60
+#define SKIP_HOLD (PPC_TB_HZ / 2) /* + held this long skips a movie */
 static int sMovieLoops, sMoviePolls;
+static uint64_t sPlusSince; /* when + was pressed, 0 if it isn't held */
 
-/* SparkPark: holding + skips a movie that doesn't loop (the Skip movies
- * setting, on by default): held for HOLD_TO_SKIP seconds, with the
- * progress shown meanwhile (hud_win32.c), and let go of early, nothing
- * happens. As with RECOMP_SKIP_MOVIES, not before the movie has played
- * SKIP_AFTER_POLLS polls (about a second). Off, + does what it did. */
-#define HOLD_TO_SKIP 0.8
-static int sMovieSkip = 1;
-static uint64_t sHoldStart, sLastPoll; /* time base: + pressed (0: not held), the last poll while playing */
+/* SparkPark: how far through holding + to skip (upstream's SKIP_HOLD), for
+ * the "Skipping" bar (hud_win32.c): 0-100, or -1 if no movie it can skip is
+ * playing. */
+static uint64_t sLastPoll; /* the last poll while a movie that can be skipped played */
 
-void hle_set_movie_skip(int on) { sMovieSkip = on != 0; }
-
-/* How far through holding + to skip, 0-100, or -1 if no movie it can
- * skip is playing. */
 int hle_movie_skip_progress(void) {
-    double held;
-    if (!sMovieSkip || sMovieLoops || !sLastPoll || ppc_timebase() - sLastPoll > PPC_TB_HZ / 4) return -1;
-    if (!sHoldStart) return 0;
-    held = (double)(ppc_timebase() - sHoldStart) / PPC_TB_HZ / HOLD_TO_SKIP;
-    return held >= 1 ? 100 : (int)(held * 100);
+    uint64_t now = ppc_timebase();
+    if (sMovieLoops || !sLastPoll || now - sLastPoll > PPC_TB_HZ / 4) return -1;
+    if (!sPlusSince) return 0;
+    return now - sPlusSince >= SKIP_HOLD ? 100 : (int)((now - sPlusSince) * 100 / SKIP_HOLD);
 }
 
 /* int ThpManager::virt0x18(int sub, u32* args) */
@@ -270,41 +256,38 @@ void f_801776E0(ppc_t* c) {
     if (sub == THP_SYS_OPEN) {
         sMovieLoops = LD32(args + 4) != 0;
         sMoviePolls = 0;
-        sHoldStart = sLastPoll = 0;
+        sLastPoll = 0;
     }
     f_801776E0_orig(c);
-    if (sub != THP_SYS_STATE || sMovieLoops) return;
-    if (c->r[3] != THP_PLAYING) {
-        sLastPoll = sHoldStart = 0;
-        return;
-    }
-    ++sMoviePolls;
-    if (skip && sMoviePolls > SKIP_AFTER_POLLS) {
-        c->r[3] = THP_FINISHED;
-        return;
-    }
-    if (!sMovieSkip) return;
-    sLastPoll = ppc_timebase();
-    if (!(hle_wpad_held() & HOST_PAD_PLUS)) sHoldStart = 0;
-    else if (!sHoldStart) sHoldStart = sLastPoll;
-    if (hle_movie_skip_progress() >= 100 && sMoviePolls > SKIP_AFTER_POLLS) {
-        HLE_LOG("movie skipped (+ held)");
-        sLastPoll = sHoldStart = 0;
-        c->r[3] = THP_FINISHED;
+    if (sub == THP_SYS_STATE && !sMovieLoops && c->r[3] != THP_PLAYING) sLastPoll = 0;
+    if (sub == THP_SYS_STATE && !sMovieLoops && c->r[3] == THP_PLAYING) {
+        uint64_t now = ppc_timebase();
+        sLastPoll = now;
+        if (!(hle_wpad_held() & HOST_PAD_PLUS)) sPlusSince = 0;
+        else if (!sPlusSince) sPlusSince = now;
+        if (++sMoviePolls > SKIP_AFTER_POLLS && (skip || (sPlusSince && now - sPlusSince >= SKIP_HOLD))) {
+            if (!skip) HLE_LOG("movie skipped (+ held)");
+            c->r[3] = THP_FINISHED;
+        }
     }
 }
 
 void hle_friends_story_data(uint32_t other); /* hle_friends.c */
+void hle_autosave_area(uint32_t other, uint32_t area, uint32_t zone); /* hle_autosave.c */
 
 /* void OtherDataSingleMode::set_target_zone_data(u8 area, u8 zone, u16
  * entrance): where the player goes next, told on loading a game too, so
- * where the story's other data is (the berries, for the second screen).
+ * where the story's other data is (the berries, for the second screen),
+ * and whether to autosave (another area or zone than the one there).
  * RECOMP_ZONE=<area>,<zone>[,<entrance>] sends them elsewhere instead, the
- * first time, for testing. */
+ * first time, for testing; RECOMP_FILM=<n> gives that many rolls of film
+ * (its u16 at 0x2C: get_film_roll_amount), for taking photos. */
 void f_80127820(ppc_t* c) {
     static int done;
     const char* e = getenv("RECOMP_ZONE");
+    const char* film = getenv("RECOMP_FILM");
     hle_friends_story_data(c->r[3]);
+    if (film && *film) ST16(c->r[3] + 0x2C, (uint16_t)atoi(film));
     if (!done && e && *e) {
         const char* p = strchr(e, ',');
         done = 1;
@@ -313,5 +296,30 @@ void f_80127820(ppc_t* c) {
         p = p ? strchr(p + 1, ',') : NULL;
         if (p) c->r[6] = (uint32_t)atoi(p + 1);
     }
+    hle_autosave_area(c->r[3], c->r[4], c->r[5]);
     f_80127820_orig(c);
+}
+
+void f_80104400(ppc_t* c); /* starts sequence r4 */
+
+/* bool Sequencer::choose_next(): the next sequence, from the parameters
+ * the last scene left (a zone change, an attraction, the staff roll...).
+ * RECOMP_STAFF_ROLL=1 starts the staff roll (sequence 8) at its first
+ * choice instead, for testing it: in the game, the sign at the treehouse
+ * shows it, after the ending. */
+void f_80104EE0(ppc_t* c) {
+    static int asked = -1;
+    if (asked < 0) {
+        const char* e = getenv("RECOMP_STAFF_ROLL");
+        asked = e && *e && *e != '0';
+    }
+    if (asked == 1) {
+        asked = 0;
+        fputs("staff roll started (RECOMP_STAFF_ROLL)\n", stderr);
+        c->r[4] = 8;
+        f_80104400(c);
+        c->r[3] = 1;
+        return;
+    }
+    f_80104EE0_orig(c);
 }

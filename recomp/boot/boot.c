@@ -13,15 +13,22 @@
 
 #include "gx.h"
 #include "recomp_funcs.h"
+#include "host_settings.h"
+#include "langpack.h"
 
 int hle_dvd_init(const char* root);
 void hle_dvd_boot_setup(void);
+int hle_dvd_overlay(const char* dir);
 void hle_text_boot_setup(void);
 void hle_nand_set_root(const char* root);
+#ifdef __ANDROID__
+void save_import_pending(void); /* save_import_android.c */
+#endif
 void hle_dump_threads(void);
 void input_init(void);
 void audio_init(void);
 void font_init(void);
+void sdcard_init(void);
 void settings_load(void);
 void update_check(void); /* update.c */
 void hle_game_init(void);
@@ -133,7 +140,13 @@ static LONG CALLBACK on_fault(EXCEPTION_POINTERS* info) {
         if (a < (uintptr_t)g_mem || a >= (uintptr_t)g_mem + 0x40000000u) return EXCEPTION_CONTINUE_SEARCH;
         fprintf(stderr, "boot: guest memory fault at physical %08X (%s)\n", (unsigned)(a - (uintptr_t)g_mem),
                 r->ExceptionInformation[0] ? "write" : "read");
-        if (gCpu) ppc_backtrace(gCpu);
+        if (gCpu) {
+            int i;
+            for (i = 0; i < 32; i += 4)
+                fprintf(stderr, "  r%-2d %08X %08X %08X %08X\n", i, gCpu->r[i], gCpu->r[i + 1], gCpu->r[i + 2],
+                        gCpu->r[i + 3]);
+            ppc_backtrace(gCpu);
+        }
         ppc_dump_trace();
         fflush(stderr);
         ExitProcess(3);
@@ -422,6 +435,43 @@ static int find_game(char* out, size_t n) {
     return 0;
 }
 
+#ifdef _WIN32
+/* For a launcher such as RecompLauncher, which has the player's disc image
+ * already: "--game <disc image>" sets the game up from it, with no window,
+ * if it isn't set up yet, and "--prepare" does only that, printing
+ * "progress <0-1> <text>" lines, and exits (0 if it worked). Without them
+ * nothing here runs. They are taken out of argv, so the rest of main sees
+ * what it always did. */
+int import_image(const char* image, int progress, char* mainDol, size_t n, char* why, size_t whyN); /* import_win32.c */
+
+static void launcher_args(int* argc, char** argv, const char** image, int* prepare) {
+    int i, kept = 1;
+    for (i = 1; i < *argc; i++) {
+        if (!strcmp(argv[i], "--prepare")) {
+            *prepare = 1;
+        } else if (!strcmp(argv[i], "--game") && i + 1 < *argc) {
+            *image = argv[++i];
+        } else {
+            argv[kept++] = argv[i];
+        }
+    }
+    argv[kept] = NULL;
+    *argc = kept;
+}
+
+static int set_up_from_image(const char* image, int prepare, char* mainDol, size_t n) {
+    char why[512];
+    if (!image) {
+        fprintf(stderr, "--prepare needs --game <disc image>\n");
+        return 0;
+    }
+    if (import_image(image, prepare, mainDol, n, why, sizeof(why))) return 1;
+    fprintf(stderr, "%s\n", why);
+    if (!prepare) MessageBoxA(NULL, why, "SparkPark", MB_ICONERROR);
+    return 0;
+}
+#endif
+
 #ifdef __ANDROID__
 int disc_image_active(void); /* disc_image_android.c */
 const uint8_t* disc_image_dol(size_t* len);
@@ -567,6 +617,11 @@ int main(int argc, char** argv) {
     static char found[1024];
     static char* defaultArgs[2];
 #ifdef _WIN32
+    const char* image = NULL;
+    int prepare = 0;
+    launcher_args(&argc, argv, &image, &prepare);
+    if (prepare) return set_up_from_image(image, 1, found, sizeof(found)) ? 0 : 1;
+    if (image && !find_game(found, sizeof(found)) && !set_up_from_image(image, 0, found, sizeof(found))) return 2;
     /* Not set up yet: the player's disc image, extracted beside the
      * program (import_win32.c). */
     if (argc < 2 && !find_game(found, sizeof(found)) && !import_game(found, sizeof(found))) return 0;
@@ -640,6 +695,20 @@ int main(int argc, char** argv) {
         slash = strrchr(root, '/');
         if (slash) strcpy(slash + 1, "disc");
         else strcpy(root, "disc");
+        {
+            /* dtk's own layout, <dir>/disc/sys/main.dol with the disc's
+             * files beside sys: that disc folder itself. */
+            char probe[1100];
+            FILE* f;
+            snprintf(probe, sizeof(probe), "%s/sys/boot.bin", root);
+            if (!(f = fopen(probe, "rb")) && (slash = strrchr(root, '/')) && slash - root >= 4 &&
+                !strncmp(slash - 4, "disc", 4)) {
+                *slash = '\0';
+                snprintf(probe, sizeof(probe), "%s/sys/boot.bin", root);
+                if (!(f = fopen(probe, "rb"))) *slash = '/';
+            }
+            if (f) fclose(f);
+        }
 #ifdef __ANDROID__
         if (disc_image_active() ? disc_image_dvd_init() == 0 : hle_dvd_init(root) == 0) {
 #else
@@ -652,6 +721,9 @@ int main(int argc, char** argv) {
          * which keep their own). */
         strcpy(root + strlen(root) - 4, "nand");
         hle_nand_set_root(getenv("RECOMP_NAND") ? getenv("RECOMP_NAND") : root);
+#ifdef __ANDROID__
+        save_import_pending();
+#endif
     }
 #ifdef _WIN32
     {
@@ -674,11 +746,30 @@ int main(int argc, char** argv) {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
 #endif
     settings_load();
+    /* The text and cries of another language, from its pack (the FST is
+     * changed before the game reads it). */
+    {
+        char dir[1100];
+        int lang;
+        /* A pack made while the game used the one before it (langpack.h). */
+        for (lang = 0; lang < LANGUAGES; lang++)
+            if (lang != LANGUAGE_EN) langpack_promote(lang);
+        if (g_settings.language != LANGUAGE_EN) {
+            snprintf(dir, sizeof(dir), "%s/text", settings_language_dir(g_settings.language));
+            if (hle_dvd_overlay(dir)) g_language_started = g_settings.language;
+        }
+        if (g_settings.cries != LANGUAGE_EN) {
+            snprintf(dir, sizeof(dir), "%s/cries", settings_language_dir(g_settings.cries));
+            if (hle_dvd_overlay(dir)) g_cries_started = g_settings.cries;
+        }
+    }
+    if (getenv("RECOMP_LANGPACK_IMAGE")) langpack_choose(); /* tests: making a pack as the game runs */
     update_check();
     gx_init();
     input_init();
     audio_init();
     font_init();
+    sdcard_init();
     c = gCpu = (ppc_t*)calloc(1, sizeof(ppc_t));
     c->msr = 0x00002032; /* FP available, instruction and data translation on */
     printf("boot: entering __start at %08X\n", entry);

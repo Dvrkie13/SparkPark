@@ -39,6 +39,9 @@ void hle_nand_set_root(const char* root) {
     ensure_setting_txt();
 }
 
+/* The host folder the NAND is in (wii_save.c puts imported saves there). */
+const char* hle_nand_root(void) { return sRoot; }
+
 /* Host path for a NAND path; rejects anything that could escape the root. */
 static int host_path(const char* nand, char* out, size_t n) {
     if (nand[0] != '/' || strstr(nand, "..")) return 0;
@@ -110,6 +113,7 @@ FILE* hle_nand_open(const char* nand, int mode, int32_t* err) {
 }
 
 int32_t hle_nand_read(FILE* f, uint32_t dst, uint32_t len) {
+    if (g_mem_will_write) g_mem_will_write(dst, len);
     return (int32_t)fread(MA(dst), 1, len, f);
 }
 
@@ -414,18 +418,16 @@ static void ensure_sysconf(void) {
     HLE_LOG("NAND: wrote default system settings to SYSCONF");
 }
 
-/* SparkPark: the Widescreen setting (settings.c), given before the game
- * starts; RECOMP_WIDESCREEN=0 or 1 still decides over it. Read once: the
- * game asks once at start-up, so a change counts from the next start. */
-static int sWideSetting = 1;
-
-void hle_set_widescreen(int on) { sWideSetting = on != 0; }
-
+/* 16:9 unless the aspect ratio setting is 4:3 (hle_set_widescreen, as
+ * settings are loaded) or RECOMP_WIDESCREEN=0; fixed once it is first
+ * asked, as the game asks once. */
+static int sWidescreenSet = 1;
+void hle_set_widescreen(int on) { sWidescreenSet = on; }
 int hle_widescreen(void) {
     static int on = -1;
     if (on < 0) {
         const char* e = getenv("RECOMP_WIDESCREEN");
-        on = e && *e ? *e != '0' : sWideSetting;
+        on = e && *e ? *e != '0' : sWidescreenSet;
     }
     return on;
 }

@@ -14,7 +14,7 @@ copy at startup.
 
 ```
 python tools/recomp/recomp.py          # main.dol -> build/recomp/gen/*.c (~4 s)
-python tools/recomp/build.py --run     # compile (~25 s with MSVC) and run the tests
+python tools/recomp/build.py --run test # compile (~25 s with MSVC) and run the tests
 python tools/recomp/build.py --release # optimized across files (~70 s, a few % faster)
 ```
 
@@ -88,9 +88,8 @@ git-ignored, and is created on first run.
 3. The game runs six threads.
 4. It loads its data through its own DVD library.
 5. It draws in a window through OpenGL or Vulkan. The wrist strap safety screen
-   is cut short and "Hold Wii Remote Horizontally" shown for its usual
-   few seconds (see `hle_game.c`), so the title comes up about 7 s after
-   start instead of about 28 s.
+   and "Hold Wii Remote Horizontally" are cut short (see `hle_game.c`), so
+   the title comes up about 3 s after start instead of about 28 s.
 6. It creates its save files and copies the Pokémon resources into a
    cache on the NAND.
 7. It reaches the title screen, with its THP movie background.
@@ -98,8 +97,10 @@ git-ignored, and is created on first run.
    keyboard or an Xbox-style controller. Pressing 2 leads to the save
    slots, picture choice and the following menus.
 
-Sound plays through waveOut (`recomp/boot/audio_win32.c`, about 85 ms
-buffered): the title movie's soundtrack, menu music and sound effects.
+Sound plays through WASAPI (`recomp/boot/audio_win32.c`, about 85 ms
+buffered), on the default output device, following it when it changes;
+waveOut is used if WASAPI can't start. It covers the title
+movie's soundtrack, menu music and sound effects.
 There is no reverb or other effects yet, and the Wii Remote speaker is
 silent.
 
@@ -113,7 +114,33 @@ layouts. It squeezes them into the EFB's 640 columns for a TV to
 stretch out; the EFB is rendered 4/3 as wide as it is scaled tall, so
 the stretched picture is at full resolution. Frames are shown at the
 shape they have on a TV, with black bars filling the rest of the
-window. THP movie frames are
+window.
+
+The Aspect ratio setting picks that shape. 4:3 sets the console up for
+a 4:3 TV, from the next start, and the game draws its own 4:3 layouts.
+16:10 and 21:9 (64:27) widen the 16:9 picture into a canvas
+(`gx_canvas`, `gx_frames.c`) with margins above and below or at the
+sides: the EFB is made that much larger, and each draw is placed on it
+(`gx_canvas_draw`). A draw of the world (a perspective projection whose
+far plane is past 2000: the park's cameras see to 9999) over the whole
+picture has its viewport grown to the canvas and its clip space shrunk
+as much (the vertex shader's `canvas`), so what was in the picture
+stays put and more of the world shows around it. A draw covering the
+whole picture otherwise (2D, or the 2D screens' 3D, which sees only to
+1000), in up to 64 vertices, is stretched over the canvas; other 2D
+stays where it is, in the middle, and the menus show at 16:9 with bars.
+EFB copies and the presented picture of the whole picture take in the
+margins; a copy written back to memory (the game's photos) is the
+picture's part of it.
+
+Texture packs (`recomp/boot/texpack.c`) are Dolphin's: PNGs named
+`tex1_<w>x<h>[_m]_<hash>[_<palette hash>]_<format>`, found anywhere
+under the `textures` folder. A texture made for the first time (or
+changed) is hashed as Dolphin does (XXH64 of its first level, and of a
+colour-indexed one's palette entries in use) and, if the pack has its
+picture, that picture is used instead, with its mipmaps made from it.
+Pictures are read when first needed (WIC on Windows, `AImageDecoder` on
+Android) and kept in a 256 MB cache. THP movie frames are
 decoded natively (`hle_thp.c`). EFB copies are converted to their copy
 format, and the EFB depth is stored reversed in a float buffer, for the
 precision GX scenes need near the far plane. 3D lighting is implemented
@@ -238,19 +265,42 @@ Diagnostics:
   tall; at 3 in 16:9 it is 2560x1368, pixel for pixel across a 1440p
   display.
 - `RECOMP_WIDESCREEN=0` sets the console up for a 4:3 TV instead of
-  16:9.
+  16:9 (`1` for 16:9), over the Aspect ratio setting.
+- `RECOMP_LANGUAGES=<dir>` reads language packs (`tools/recomp/langpack.py`)
+  from there instead of the `languages` folder. A pack's `text/files`
+  and `cries/files` hold files at the disc's paths; `hle_dvd_overlay`
+  points their FST entries past the end of the disc (8 GB on), where
+  `hle_dvd_read` reads them from the pack.
+- `RECOMP_TEXTURES=<dir>` reads texture packs from there instead of the
+  `textures` folder; `RECOMP_TEXTURES_LOG=1` prints each texture's
+  Dolphin name as it's looked for.
+- `RECOMP_SD_DIR=<dir>` saves photos copied to the SD card there,
+  without asking for a folder.
+- `RECOMP_FILM=<n>` gives that many rolls of film on loading a game.
+- `RECOMP_LANGPACK_IMAGE=<disc image>` builds a language pack from that
+  image as the game starts, without the picker (langpack.c); the log
+  says when it is done, and the Language pack row shows its progress.
+- `RECOMP_MENU_BINDINGS=0` gives the game's menus the park's buttons
+  too (hle_menu_input.c), to compare; `RECOMP_MENU_LOG=1` prints the
+  menus' buttons as they change, and when Pikachu starts and stops
+  reading the pad.
+- `RECOMP_STAFF_ROLL=1` plays the staff roll when the next sequence
+  ends (for example the ending, played again from the treehouse).
 - `RECOMP_PAD_SCRIPT="<seconds>:<buttons> ..."` presses buttons at set
   times, for unattended runs: `"10:2 10.3: 22:right 22.3:"` presses 2 at
   10 s and right at 22 s. Buttons: up down left right a b 1 2 plus minus
   home shake, joined with `+`; times count from the remote's first
   report.
-- `RECOMP_AUDIO=0` turns sound off; `RECOMP_AUDIO_DUMP=<file.wav>` also
+- `RECOMP_AUDIO=0` turns sound off, and `RECOMP_AUDIO=waveout` plays it
+  through waveOut instead of WASAPI; `RECOMP_AUDIO_DUMP=<file.wav>` also
   records the mix.
 - `RECOMP_CALLS=<n>` lists the n functions called most in the last 5 s
   before the watchdog stops a run (for finding what a stuck game is
   polling).
-- `RECOMP_FPS=1` prints the frame rate, the slowest frame and how busy
-  the game thread was every second, with OpenGL calls and time per
+- `RECOMP_FPS=1` prints the frame rate, the slowest frame, the frames
+  over 20 ms (a missed 60 Hz retrace), how busy the game thread was,
+  the share it waited for the GPU or the display (Vulkan) and its
+  longest frame of work every second, with OpenGL calls and time per
   entry point.
 - `RECOMP_GX_SKIP=<first>-<last>` drops those draws (numbered from 0 in
   each frame), to find which draws make up something on screen;
@@ -289,7 +339,9 @@ Diagnostics:
 |---|---|
 | `hle_thread.c` | Thread switching. Each guest thread is a host fiber. `OSSaveContext` and `OSLoadContext` become fiber switches. Interrupts run on the interrupted thread and return to it. |
 | `hle_irq.c` | Interrupt delivery: device completions, the decrementer (`OSAlarm`), and a 59.94 Hz VI retrace. These are taken when the game enables interrupts, and the idle loop sleeps until the next one. |
-| `hle_ios.c` | IOS (`__ios_Ipc2`): devices answered on the host. There is no SD card and no Bluetooth adapter. |
+| `hle_ios.c` | IOS (`__ios_Ipc2`): devices answered on the host. There is no Bluetooth adapter. |
+| `hle_sd.c` | The SD card, answered above `/dev/sdio` at the SDK's FA file calls (PrFILE2's): a card kept in memory, always in the slot and empty at start. A photo the album copies to it is saved in a folder the player picks, asked once per copy (`host_sdcard.h`: the shell's folder picker in `sdcard_win32.c`, the system's in `sdcard_android.c`). |
+| `hle_autosave.c` | Autosave (Options > Gameplay): on making a friend (`FriendNoteSaveDataOne::mark_as_friend`) or entering another area (`set_target_zone_data`, through `hle_game.c`), the save the PokéPark Pad's Save starts (`GlobalManager::syscall0x15` 0xC8, then 0xC9 each frame until it's done), from the park's own frames. |
 | `hle_nand.c` | The NAND file system (`/dev/fs` and NAND file descriptors), stored in a host directory. It also provides what a US console's system menu leaves there: `SYSCONF` (English, stereo, Wii Remote settings) and `setting.txt` (region USA). `SCGetAspectRatio` reports a 16:9 TV unless `RECOMP_WIDESCREEN=0`. |
 | `hle_dvd.c` | The disc. `/dev/di` reads are mapped to the extracted files through the FST. |
 | `hle_exi.c` | EXI: no devices. |
@@ -301,7 +353,7 @@ Diagnostics:
 | `hle_font.c` | The Wii system font, which `OSInitFont` reads from the boot ROM: `ReadFont` builds the ANSI font from host glyphs (`host_font.h`; GDI's Segoe UI Semibold in `recomp/boot/font_win32.c`), in the ROM font's format, and the SDK expands it as usual. |
 | `hle_camera.c` | Mouse camera: the mouse turns the player camera's (`CameraPlayer`) yaw and its easing target, and swings the eye the game rebuilds that yaw from while Pikachu moves (so turning works while running and steers the run), so the game's own follow, distance and wall collision carry the turn on; up and down tilt it as an offset on the pitch the game picks from the slope ahead, kept off while the game works that pitch out. B recenters as on the Wii and clears the tilt. |
 | `hle_thp.c` | THP movie video: `THPVideoDecode` decoded natively (baseline JPEG without byte stuffing, written as I8 tiles). The game's decoder took ~12 ms a frame in recompiled code. The output matches it to within a few levels on under 0.5% of bytes (IDCT rounding). |
-| `hle_game.c` | Not hardware: game changes. The game's four frame-step constants (1/59.94 s and 2/59.94 s) follow `RECOMP_VI_HZ`, chosen so the 30 Hz alarm's period is exactly twice the 60 Hz one (otherwise the two drift apart and the game can settle at 15 fps). The boot cuts the Strap (safety) screen short: it hands over to Hold (sideways) as soon as the park data has loaded, about 1 s in, instead of after its 21 s timer. Hold runs its course (about 4 s): skipping it sent the first new game of a session back to the title after the opening. `RECOMP_BOOT_SCREENS=1` keeps the Strap timer. |
+| `hle_game.c` | Not hardware: game changes. The game's four frame-step constants (1/59.94 s and 2/59.94 s) follow `RECOMP_VI_HZ`, chosen so the 30 Hz alarm's period is exactly twice the 60 Hz one (otherwise the two drift apart and the game can settle at 15 fps). The boot cuts the Strap (safety) screen short: it ends as soon as the park data has loaded, about 1 s in, instead of after its 21 s timer. Hold (sideways) then ends on its first frame. It still runs, as its Prepare and OnEnter set up what stays loaded (the loading screen, PrepareSceneDat), and it ends the game's way, so that the boot sequencer moves on to the start menu's (switching to the start menu around it sent the first new game of a session back to the title after the opening). `RECOMP_BOOT_SCREENS=1` keeps both screens. Holding + for half a second skips a movie that doesn't loop (the opening, the ending): `ThpManager`'s state poll is told it has finished. |
 
 **Memory differences from a Wii:**
 - **MEM2:** the game also gets the top of MEM2 that IOS normally keeps

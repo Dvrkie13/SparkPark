@@ -50,11 +50,12 @@ TARGETS = {
         os.path.join(ROOT, "src", "flib", "CodepointConvert.cpp"),
         os.path.join(ROOT, "src", "flib", "FName.cpp"),
         os.path.join(ROOT, "recomp", "boot", "disc_verify.c"),
+        os.path.join(ROOT, "recomp", "boot", "wii_save.c"),
     ],
     "boot": sorted(s for s in glob.glob(os.path.join(ROOT, "recomp", "boot", "*.c")) +
                    glob.glob(os.path.join(ROOT, "recomp", "gpu", "*.c")) if not s.endswith("_android.c")),
 }
-LIBS = {"boot": ["opengl32.lib", "user32.lib", "gdi32.lib", "ole32.lib", "windowscodecs.lib"]}
+LIBS = {"boot": ["opengl32.lib", "user32.lib", "gdi32.lib", "ole32.lib", "windowscodecs.lib", "shell32.lib", "uuid.lib"]}
 DEFINES = ["RECOMP_TRACE", "RECOMP_DEBUG_MENU"]
 VULKAN = None  # the Vulkan SDK's folder, if there is one (vulkan_sdk)
 
@@ -81,6 +82,30 @@ def vulkan_sdk():
                                                                     if x.isdigit()])
         sdk = found[-1] if found else None
     return sdk if sdk and os.path.exists(os.path.join(sdk, "Include", "vulkan", "vulkan.h")) else None
+
+
+# SDL3, for controllers other than Xbox ones (input_win32.c): the Vulkan
+# SDK's SDL3.dll, loaded at start beside the program if it's there, with
+# the Visual C++ runtime it needs (which Microsoft lets programs carry) and
+# its license. Its headers are the SDK's too. Without them, XInput alone.
+def sdl3_files():
+    if not VULKAN or os.name != "nt":
+        return []
+    dll = os.path.join(VULKAN, "Bin", "SDL3.dll")
+    if not (os.path.exists(dll) and os.path.exists(os.path.join(VULKAN, "Include", "SDL3", "SDL_gamepad.h"))):
+        return []
+    redist = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(vcvars()))), "Redist", "MSVC")
+    crts = sorted(glob.glob(os.path.join(redist, "*", "x64", "Microsoft.VC14*.CRT", "vcruntime140.dll")),
+                  key=lambda d: [int(x) for x in os.path.basename(os.path.dirname(os.path.dirname(os.path.dirname(d)))).split(".")
+                                 if x.isdigit()])
+    if not crts:
+        return []
+    return [dll, crts[-1], os.path.join(ROOT, "recomp", "assets", "sdl3_license.txt")]
+
+
+def copy_sdl3(dest):
+    for f in sdl3_files():
+        shutil.copy2(f, os.path.join(dest, os.path.basename(f)))
 
 
 # The Vulkan shaders, compiled to SPIR-V as C arrays in gen/vk_shaders.h
@@ -119,8 +144,10 @@ def build_msvc(common, targets, opt):
     if VULKAN:
         inc += f' /I"{os.path.join(VULKAN, "Include")}"'
     defs = " ".join(f"/D{d}" for d in DEFINES)
-    # The generated code relies on wrapping unsigned arithmetic only.
-    flags = f"/nologo {opt} /MP /W0 /fp:precise /Zi {defs} {inc}"
+    # The generated code relies on wrapping unsigned arithmetic only. The
+    # sources are UTF-8 (hle_text.c's instructions in Japanese and accented
+    # languages), and so are its strings, as clang has them for Android.
+    flags = f"/nologo {opt} /MP /W0 /fp:precise /Zi /utf-8 {defs} {inc}"
     bat = os.path.join(OUT, "build.bat")
     objdir = OBJ
     with open(bat, "w") as f:
@@ -131,8 +158,12 @@ def build_msvc(common, targets, opt):
             todo = [s for s in srcs if stale(s, os.path.join(odir, os.path.splitext(os.path.basename(s))[0] + ".obj"))]
             if todo:
                 extra = "/TC" if lang == "c" else "/TP /EHsc /std:c++17"
-                f.write(f'cl {flags} {extra} /Fd"{odir}\\\\" /Fo"{odir}\\\\" /c ' +
-                        " ".join(f'"{s}"' for s in todo) + " || exit /b 1\n")
+                # The files go in a response file: a full rebuild's list is
+                # longer than a cmd line, which would lose the "|| exit".
+                rsp = os.path.join(odir, f"sources_{lang}.rsp")
+                with open(rsp, "w") as r:
+                    r.write("\n".join(f'"{s}"' for s in todo) + "\n")
+                f.write(f'cl {flags} {extra} /Fd"{odir}\\\\" /Fo"{odir}\\\\" /c @"{rsp}" || exit /b 1\n')
 
         compile_(common, objdir, "c")
         for name, srcs in targets.items():
@@ -469,6 +500,10 @@ def main():
     if VULKAN:
         DEFINES.append("RECOMP_VULKAN")
         vulkan_shaders(os.path.join(VULKAN, "Bin", "glslc.exe" if os.name == "nt" else "glslc"))
+        if sdl3_files():
+            DEFINES.append("RECOMP_SDL3")
+        elif os.name == "nt":
+            print("no SDL3 in the Vulkan SDK: controllers through XInput alone")
     elif not args.android:
         print("no Vulkan SDK: building without the Vulkan device")
 
@@ -499,6 +534,7 @@ def main():
         build_cc(common, TARGETS, args.opt or "-O2")
     # The button prompt icons, beside the program (prompts.c).
     shutil.copytree(os.path.join(ROOT, "recomp", "assets", "prompts"), os.path.join(OUT, "prompts"), dirs_exist_ok=True)
+    copy_sdl3(OUT)
     if args.dist:
         # Started without arguments it finds the game in an R8AE01 folder
         # beside it or above it (boot.c), so this runs in place.
@@ -506,6 +542,7 @@ def main():
         os.makedirs(dist, exist_ok=True)
         shutil.copy2(os.path.join(OUT, "boot.exe"), os.path.join(dist, "SparkPark.exe"))
         shutil.copytree(os.path.join(OUT, "prompts"), os.path.join(dist, "prompts"), dirs_exist_ok=True)
+        copy_sdl3(dist)
         # decomp-toolkit, which the game's set-up screen extracts disc images with (import_win32.c).
         dtk = os.path.join(ROOT, "build", "tools", "dtk.exe")
         if os.path.exists(dtk):
@@ -514,8 +551,8 @@ def main():
             shutil.copy2(os.path.join(ROOT, "recomp", "assets", "dtk_license.txt"), os.path.join(dist, "tools", "dtk_license.txt"))
         print("dist:", dist)
     if args.public:
-        # What players download: the program, its icons, the disc reader and
-        # a readme. Nothing of the game's.
+        # What players download: the program, its icons, the disc reader,
+        # SDL3 for controllers and a readme. Nothing of the game's.
         rel = os.path.join(ROOT, "Releases")
         os.makedirs(rel, exist_ok=True)
         for old in ("prompts", "tools"):
@@ -523,6 +560,11 @@ def main():
         shutil.copy2(os.path.join(OUT, "boot.exe"), os.path.join(rel, "SparkPark.exe"))
         shutil.copytree(os.path.join(ROOT, "recomp", "assets", "prompts"), os.path.join(rel, "prompts"))
         shutil.copy2(os.path.join(ROOT, "recomp", "assets", "release_readme.txt"), os.path.join(rel, "README.txt"))
+        # How RecompLauncher sets the game up, starts it and shows its settings.
+        shutil.copy2(os.path.join(ROOT, "recomplauncher.json"), os.path.join(rel, "recomplauncher.json"))
+        copy_sdl3(rel)
+        if not sdl3_files():
+            print("public: no SDL3; the release reads Xbox controllers alone")
         dtk = os.path.join(ROOT, "build", "tools", "dtk.exe")
         if os.path.exists(dtk):
             os.makedirs(os.path.join(rel, "tools"))

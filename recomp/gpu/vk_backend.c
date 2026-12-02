@@ -49,6 +49,11 @@ static int vk_unavailable(void) {
     return 0;
 }
 const GXDevice g_vk_device = {"Vulkan", vk_unavailable};
+int vk_check(char* why, size_t n) {
+    snprintf(why, n, "this build has no Vulkan");
+    return 0;
+}
+const char* vk_why(void) { return "this build has no Vulkan"; }
 
 #else
 
@@ -640,7 +645,7 @@ static struct {
     VkViewport vp;
     VkRect2D sc;
     VkBuffer vb, ib;
-    uint32_t push[10];
+    uint32_t push[12];
     int push_valid;
 } sCmd;
 
@@ -961,10 +966,17 @@ static VkPipeline pipeline(int kind, uint32_t key) {
     return p->p;
 }
 
+/* Binding another pipeline: the culling and depth state set again, at
+ * the next draw that sets them, though they are dynamic and should carry
+ * over. On an Adreno 740 they didn't: the pipeline's own (no culling) came
+ * back, and the shell drawn around Rotom for his outline, culled to show
+ * only its edge, covered him in its blue. */
 static void use_pipeline(VkPipeline p) {
     if (sCmd.pipe != p) {
         vkCmdBindPipeline(S->cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
         sCmd.pipe = p;
+        sCmd.cull = sCmd.dtest = sCmd.dwrite = sCmd.dfunc = -1;
+        vkCmdSetFrontFace(S->cb, VK_FRONT_FACE_COUNTER_CLOCKWISE);
     }
 }
 
@@ -1013,10 +1025,10 @@ static void set_cull(int cull) {
 }
 
 static void push(const void* data, uint32_t bytes) {
-    if (bytes == 40 && sCmd.push_valid && memcmp(sCmd.push, data, 40) == 0) return;
+    if (bytes == sizeof(sCmd.push) && sCmd.push_valid && memcmp(sCmd.push, data, bytes) == 0) return;
     vkCmdPushConstants(S->cb, sLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, bytes, data);
-    if (bytes == 40) {
-        memcpy(sCmd.push, data, 40);
+    if (bytes == sizeof(sCmd.push)) {
+        memcpy(sCmd.push, data, bytes);
         sCmd.push_valid = 1;
     } else sCmd.push_valid = 0;
 }
@@ -1032,6 +1044,10 @@ static void quad(const Quad* q) {
 static Image sEfb, sEfbDepth, sMsColor, sMsDepth; /* the multisampled ones with anti-aliasing */
 static double sScaleX = 2, sScaleY = 2, sPixelAspect = 1;
 static int sScale, sRendering;
+/* The canvas's margins (gx_canvas), as the EFB was made for: positions
+ * on it are in EFB pixels from its top left corner (gx_canvas_draw,
+ * gx_canvas_rect). */
+static int sMX, sMY;
 #define VX(x) ((int)floor((x) * sScaleX + 0.5))
 #define VY(y) ((int)floor((y) * sScaleY + 0.5))
 
@@ -1158,7 +1174,9 @@ static int sTargetCount;
 
 static void make_target_image(CopyTarget* t) {
     Tex* x = &sTex[t->handle];
-    x->im = make_image(VX(t->w), VY(t->h), 1, VK_FORMAT_R8G8B8A8_UNORM,
+    int cx = 0, cy = 0, cw = t->w, ch = t->h; /* a copy of the whole picture has the canvas's margins */
+    gx_canvas_rect(sMX, sMY, &cx, &cy, &cw, &ch);
+    x->im = make_image(VX(cw), VY(ch), 1, VK_FORMAT_R8G8B8A8_UNORM,
                        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
                        VK_SAMPLE_COUNT_1_BIT);
     x->sampler = sLinearClamp;
@@ -1170,7 +1188,7 @@ static void make_target_image(CopyTarget* t) {
  * textures at the matching scale. What they held is lost; the game
  * redraws it. Nothing in flight uses them (the caller waits). */
 static void alloc_efb(void) {
-    int w = VX(EFB_W), h = VY(EFB_H), i;
+    int w = VX(EFB_W + 2 * sMX), h = VY(EFB_H + 2 * sMY), i;
     VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
                               VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     end_efb();
@@ -1429,11 +1447,18 @@ static void write_bmp(const char* path, const uint8_t* rgba, int w, int h) {
 /* ------------------------------------------------------------------------ */
 /* Frames */
 
+/* Time the game's thread spent waiting for the GPU or the display (a
+ * frame's slot, the last present, a swapchain image), in time-base ticks,
+ * for the fps line (gx_frames.c). */
+uint64_t g_gpu_wait_ticks;
+
 static void begin_slot(void) {
     VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     int i;
     if (S->serial) {
+        uint64_t t0 = ppc_timebase();
         CHECK(vkWaitForFences(sDev, 1, &S->fence, VK_TRUE, UINT64_MAX));
+        g_gpu_wait_ticks += ppc_timebase() - t0;
         CHECK(vkResetFences(sDev, 1, &S->fence));
         if (S->serial > sDone) sDone = S->serial;
         if (sTimes) {
@@ -1539,7 +1564,11 @@ static void end_slot(int acquired, uint32_t image, int dump, int dw, int dh) {
         si[1].pWaitDstStageMask = wait;
         si[1].pSignalSemaphores = signals;
     }
-    present_done();
+    {
+        uint64_t t0 = ppc_timebase();
+        present_done();
+        g_gpu_wait_ticks += ppc_timebase() - t0;
+    }
     CHECK(vkQueueSubmit(sQueue, acquired ? 2 : 1, si, S->fence));
     S->serial = sSerial++;
 #ifdef __ANDROID__
@@ -1585,10 +1614,28 @@ static void end_slot(int acquired, uint32_t image, int dump, int dw, int dh) {
 static uint32_t vk_texture(int pix, int width, int height, int levels, const uint8_t* pixels, uint32_t mode0);
 static void upload(VkCommandBuffer cb, Tex* t, int width, int height, int levels, const uint8_t* pixels);
 
+/* What's missing, for the player, when no GPU will do (pick_gpu). */
+static char sWhy[512];
+static int sCheckOnly; /* vk_check: no surface */
+const char* vk_why(void) { return sWhy; }
+
+/* Why a GPU won't do, in sWhy: its name and what it lacks. */
+static void lacks(const VkPhysicalDeviceProperties* p, const char* what) {
+    size_t at = strlen(sWhy);
+    snprintf(sWhy + at, sizeof(sWhy) - at, "%s%s (Vulkan %u.%u.%u) has no %s", at ? "; " : "", p->deviceName,
+             VK_API_VERSION_MAJOR(p->apiVersion), VK_API_VERSION_MINOR(p->apiVersion),
+             VK_API_VERSION_PATCH(p->apiVersion), what);
+    fprintf(stderr, "vulkan: %s\n", sWhy + at + (at ? 2 : 0));
+}
+
+/* The GPU to draw with, of those with Vulkan 1.3 and the features the
+ * renderer uses; with no surface yet (vk_check), any that draws. */
 static int pick_gpu(void) {
     VkPhysicalDevice gpus[16];
     uint32_t n = 16, i, best = ~0u, bestScore = 0;
-    vkEnumeratePhysicalDevices(sInstance, &n, gpus);
+    sWhy[0] = 0;
+    if (vkEnumeratePhysicalDevices(sInstance, &n, gpus) < 0) n = 0;
+    if (!n) snprintf(sWhy, sizeof(sWhy), "no GPU was found");
     for (i = 0; i < n; i++) {
         VkPhysicalDeviceProperties p;
         VkQueueFamilyProperties qf[32];
@@ -1598,21 +1645,35 @@ static int pick_gpu(void) {
         VkPhysicalDeviceFeatures2 f = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
         uint32_t score;
         vkGetPhysicalDeviceProperties(gpus[i], &p);
-        if (p.apiVersion < VK_API_VERSION_1_3) continue;
+        if (p.apiVersion < VK_API_VERSION_1_3) {
+            lacks(&p, "Vulkan 1.3");
+            continue;
+        }
         f.pNext = &f12;
         f12.pNext = &f13;
         vkGetPhysicalDeviceFeatures2(gpus[i], &f);
         if (!f13.dynamicRendering || !f13.synchronization2 || !f13.shaderDemoteToHelperInvocation ||
             !f12.descriptorBindingPartiallyBound ||
-            !f12.descriptorBindingSampledImageUpdateAfterBind || !f12.descriptorBindingUpdateUnusedWhilePending)
+            !f12.descriptorBindingSampledImageUpdateAfterBind || !f12.descriptorBindingUpdateUnusedWhilePending) {
+            lacks(&p, !f13.dynamicRendering                                ? "dynamicRendering"
+                      : !f13.synchronization2                              ? "synchronization2"
+                      : !f13.shaderDemoteToHelperInvocation                ? "shaderDemoteToHelperInvocation"
+                      : !f12.descriptorBindingPartiallyBound               ? "descriptorBindingPartiallyBound"
+                      : !f12.descriptorBindingSampledImageUpdateAfterBind ? "descriptorBindingSampledImageUpdateAfterBind"
+                                                                          : "descriptorBindingUpdateUnusedWhilePending");
             continue;
+        }
         vkGetPhysicalDeviceQueueFamilyProperties(gpus[i], &nq, qf);
         for (q = 0; q < nq; q++) {
             VkBool32 present = VK_FALSE;
-            vkGetPhysicalDeviceSurfaceSupportKHR(gpus[i], q, sSurface, &present);
+            if (!sSurface) present = VK_TRUE;
+            else vkGetPhysicalDeviceSurfaceSupportKHR(gpus[i], q, sSurface, &present);
             if ((qf[q].queueFlags & VK_QUEUE_GRAPHICS_BIT) && present) break;
         }
-        if (q == nq) continue;
+        if (q == nq) {
+            lacks(&p, sSurface ? "queue that draws to the screen" : "graphics queue");
+            continue;
+        }
         score = p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3 : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2 : 1;
         if (best == ~0u || score > bestScore) {
             best = i;
@@ -1677,6 +1738,7 @@ static int make_instance(void) {
     VkInstanceCreateInfo ci = {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
     if (!lib) {
         fprintf(stderr, "vulkan: no Vulkan library\n");
+        snprintf(sWhy, sizeof(sWhy), "this device has no Vulkan");
         return 0;
     }
     vkGetInstanceProcAddr = (PFN_vkGetInstanceProcAddr)(void*)LIB_SYMBOL(lib, "vkGetInstanceProcAddr");
@@ -1696,6 +1758,7 @@ static int make_instance(void) {
     if (vkCreateInstance(&ci, NULL, &sInstance) != VK_SUCCESS) {
         if (!validate) {
             fprintf(stderr, "vulkan: no instance\n");
+            snprintf(sWhy, sizeof(sWhy), "this device's Vulkan is older than 1.3");
             return 0;
         }
         fprintf(stderr, "vulkan: no validation layers; without them\n");
@@ -1723,7 +1786,24 @@ static int make_instance(void) {
         if (create) create(sInstance, &di, NULL, &m);
         fprintf(stderr, "vulkan: validation layers on\n");
     }
-    return make_surface();
+    return sCheckOnly || make_surface();
+}
+
+/* Whether a GPU here has what the game needs, before there's a window to
+ * draw in: an instance made, a GPU picked, and the instance let go. */
+int vk_check(char* why, size_t n) {
+    int ok;
+    sCheckOnly = 1;
+    ok = make_instance() && pick_gpu();
+    sCheckOnly = 0;
+    if (sInstance) {
+        PFN_vkDestroyInstance destroy =
+            (PFN_vkDestroyInstance)(void*)vkGetInstanceProcAddr(sInstance, "vkDestroyInstance");
+        if (destroy) destroy(sInstance, NULL);
+        sInstance = VK_NULL_HANDLE;
+    }
+    snprintf(why, n, "%s", ok ? "" : sWhy[0] ? sWhy : "Vulkan couldn't be started");
+    return ok;
 }
 
 static int make_device(void) {
@@ -1948,12 +2028,13 @@ static int vk_msaa(void) {
 }
 
 static void vk_apply_settings(void) {
-    int w, h, s, m;
+    int w, h, s, m, mx, my;
     win_size(&w, &h);
     if (h <= 0) return; /* minimized */
     s = gx_wanted_scale(h);
     for (m = g_settings.msaa; m > sMaxSamples; m /= 2) {}
-    if (s == sScale && m == sMsaa && sEfb.img) return;
+    gx_canvas(&mx, &my);
+    if (s == sScale && m == sMsaa && mx == sMX && my == sMY && sEfb.img) return;
     /* Nothing in flight may still use what is remade. */
     wait_idle();
     if (m != sMsaa) {
@@ -1963,10 +2044,13 @@ static void vk_apply_settings(void) {
     }
     sScale = s;
     sMsaa = m;
+    sMX = mx;
+    sMY = my;
     sScaleY = s;
     sScaleX = s * sPixelAspect;
     alloc_efb();
-    fprintf(stderr, "vulkan: internal resolution %dx (%d x %d), anti-aliasing %s\n", s, VX(EFB_W), VY(EFB_H),
+    fprintf(stderr, "vulkan: internal resolution %dx (%d x %d), anti-aliasing %s\n", s, VX(EFB_W + 2 * sMX),
+            VY(EFB_H + 2 * sMY),
             m > 1 ? (m == 2 ? "2x" : m == 4 ? "4x" : "8x") : "off");
 }
 
@@ -2185,7 +2269,7 @@ static uint32_t write_tev(const GXDrawState* st) {
     if (st->fog_range) {
         /* The pixel's offset from the center, in EFB pixels: x a + b. */
         fw[144] = (float)(1.0 / sScaleX);
-        fw[145] = -st->fog_center;
+        fw[145] = -st->fog_center - (float)sMX;
         iw[146] = 1;
         for (i = 0; i < 10; i++) fw[148 + i] = st->fog_k[i];
     }
@@ -2206,9 +2290,10 @@ static uint32_t write_tev(const GXDrawState* st) {
         }
         iw[120] = st->ind_stages;
         iw[121] = 1;
+        /* The coordinates' sizes, then the maps': width | height << 16. */
         for (i = 0; i < 8; i++) {
-            iw[128 + 2 * i] = st->tc_size[i][0];
-            iw[129 + 2 * i] = st->tc_size[i][1];
+            iw[128 + i] = st->tc_size[i][0] | st->tc_size[i][1] << 16;
+            iw[136 + i] = st->map_size[i][0] | st->map_size[i][1] << 16;
         }
     }
     for (i = 0; i < st->num_stages; i++) {
@@ -2573,7 +2658,7 @@ static void draw_indexed(VkBuffer vb, VkBuffer ib, int32_t base_vertex, uint32_t
 typedef struct MapDraw {
     VkPipeline p;
     VkBuffer vb, ib, data;
-    uint32_t pc[10], first, count;
+    uint32_t pc[12], first, count;
     int32_t base;
     float vp[6];
     int sc[4], cull, dtest, dwrite, dfunc;
@@ -2970,7 +3055,7 @@ static void second_out(const Image* what) { (void)what; }
 
 static void draw_common(const GXDrawState* st, const uint32_t* xf, VkBuffer vb, VkBuffer ib, int32_t base_vertex,
                         uint32_t first_index, uint32_t count) {
-    uint32_t pc[10];
+    uint32_t pc[12];
     int i;
     uint32_t key = gx_key(st);
     VkPipeline sp = spec_pipeline(st, xf, key);
@@ -2984,13 +3069,19 @@ static void draw_common(const GXDrawState* st, const uint32_t* xf, VkBuffer vb, 
     use_pipeline(sp);
     {
         /* Edges are scaled and rounded, as gl_backend.c does; flipped,
-         * so row 0 is the EFB's top. */
-        float x0 = (float)VX(st->viewport[0]), x1 = (float)VX(st->viewport[0] + st->viewport[2]);
-        float y0 = (float)VY(st->viewport[1]), y1 = (float)VY(st->viewport[1] + st->viewport[3]);
+         * so row 0 is the EFB's top. On the canvas, with its clip space
+         * scaled (pc[10..11]). */
+        float vp[4], k[2], x0, x1, y0, y1;
+        int sc[4];
         float zn = st->viewport[4] < 0 ? 0 : st->viewport[4], zf = st->viewport[5] > 1 ? 1 : st->viewport[5];
+        gx_canvas_draw(st, sMX, sMY, vp, sc, k);
+        x0 = (float)VX(vp[0]);
+        x1 = (float)VX(vp[0] + vp[2]);
+        y0 = (float)VY(vp[1]);
+        y1 = (float)VY(vp[1] + vp[3]);
         set_viewport(x0, y1, x1 - x0, y0 - y1, 1.0f - zf, 1.0f - zn);
-        set_scissor(VX(st->scissor[0]), VY(st->scissor[1]), VX(st->scissor[2]) - VX(st->scissor[0]),
-                    VY(st->scissor[3]) - VY(st->scissor[1]));
+        set_scissor(VX(sc[0]), VY(sc[1]), VX(sc[2]) - VX(sc[0]), VY(sc[3]) - VY(sc[1]));
+        memcpy(&pc[10], k, sizeof(k));
     }
     set_cull((int)kCull[st->cull_mode & 3]);
     set_depth(st->z_enable, st->z_enable && st->z_update, (int)kDepthFunc[st->z_func & 7]);
@@ -3392,10 +3483,11 @@ static void vk_copy(int target, int x, int y, int w, int h, int fmt, int intensi
     set_depth(0, 0, VK_COMPARE_OP_ALWAYS);
     memset(&q, 0, sizeof(q));
     /* Row 0 of the texture is the top row of the rectangle, as the EFB has it. */
-    q.src[0] = (float)x / EFB_W;
-    q.src[1] = (float)y / EFB_H;
-    q.src[2] = (float)(x + w) / EFB_W;
-    q.src[3] = (float)(y + h) / EFB_H;
+    gx_canvas_rect(sMX, sMY, &x, &y, &w, &h);
+    q.src[0] = (float)x / (EFB_W + 2 * sMX);
+    q.src[1] = (float)y / (EFB_H + 2 * sMY);
+    q.src[2] = (float)(x + w) / (EFB_W + 2 * sMX);
+    q.src[3] = (float)(y + h) / (EFB_H + 2 * sMY);
     q.mode[0] = fmt;
     q.mode[1] = intensity;
     q.mode[2] = efb_alpha;
@@ -3457,10 +3549,14 @@ static int vk_present(int x, int y, int cw, int ch, int may_drop) {
             /* Uploaded only when it changed: a phone's screen is a lot to
              * copy every frame. */
             static unsigned uploaded = ~0u;
-            int same = menu_generation() == uploaded && m->im.w == gw && m->im.h == gh;
+            int part[4], sized = m->im.w == gw && m->im.h == gh;
+            int same = menu_generation() == uploaded && sized;
+            /* One step on from what's uploaded, by a part: that part alone
+             * (the touch controls' held buttons and stick). */
+            int partOnly = sized && menu_generation() == uploaded + 1 && menu_changed_part(part);
             uploaded = menu_generation();
 #else
-            int same = 0;
+            int same = 0, partOnly = 0, part[4];
 #endif
             if (m->im.w != gw || m->im.h != gh) {
                 drop_image(&m->im);
@@ -3469,7 +3565,8 @@ static int vk_present(int x, int y, int cw, int ch, int may_drop) {
                 m->sampler = sLinearClamp;
                 set_texture(TEX_MENU);
             }
-            if (!same) upload(S->up, m, gw, gh, 1, (const uint8_t*)menu);
+            if (partOnly) upload_part(S->up, m, gw, part, menu);
+            else if (!same) upload(S->up, m, gw, gh, 1, (const uint8_t*)menu);
         }
         for (i = 0; i < 2; i++) {
             Tex* t = &sTex[TEX_HUD + i];
@@ -3483,8 +3580,10 @@ static int vk_present(int x, int y, int cw, int ch, int may_drop) {
             }
             upload(S->up, t, hw[i], hh[i], 1, (const uint8_t*)hud[i]);
         }
-        /* The copied rectangle of the EFB, as large as fits in the window
-         * at the shape it has on a TV, with black bars left over. */
+        /* The copied rectangle of the EFB (on the canvas), as large as
+         * fits in the window at the shape it has on a TV, with black bars
+         * left over. */
+        gx_canvas_rect(sMX, sMY, &x, &y, &cw, &ch);
         aspect = ch > 0 ? cw * sPixelAspect / ch : 1;
         dw = gw;
         dh = (int)(gw / aspect + 0.5);
@@ -3512,10 +3611,10 @@ static int vk_present(int x, int y, int cw, int ch, int may_drop) {
         set_cull(VK_CULL_MODE_NONE);
         set_depth(0, 0, VK_COMPARE_OP_ALWAYS);
         memset(&q, 0, sizeof(q));
-        q.src[0] = (float)x / EFB_W;
-        q.src[1] = (float)y / EFB_H;
-        q.src[2] = (float)(x + cw) / EFB_W;
-        q.src[3] = (float)(y + ch) / EFB_H;
+        q.src[0] = (float)x / (EFB_W + 2 * sMX);
+        q.src[1] = (float)y / (EFB_H + 2 * sMY);
+        q.src[2] = (float)(x + cw) / (EFB_W + 2 * sMX);
+        q.src[3] = (float)(y + ch) / (EFB_H + 2 * sMY);
         q.tex = TEX_EFB;
         quad(&q);
         if (menu) {
@@ -3577,8 +3676,10 @@ static int vk_present(int x, int y, int cw, int ch, int may_drop) {
             /* Above 60 fps a frame is never waited for (gx_frames.c):
              * left out if no image is free. */
             VkResult r;
+            uint64_t t0 = ppc_timebase();
             present_done();
             r = vkAcquireNextImageKHR(sDev, sChain, may_drop ? 0 : UINT64_MAX, S->acquired, VK_NULL_HANDLE, &image);
+            g_gpu_wait_ticks += ppc_timebase() - t0;
             if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) {
                 VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
                 acquired = 1;
