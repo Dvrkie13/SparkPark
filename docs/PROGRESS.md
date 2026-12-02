@@ -468,3 +468,43 @@ On branch `merge-upstream-0.2.0` (not pushed, nothing released).
 - phase 3 (README, CHANGELOG, notes, release).
 
 v0.4.0 is **not published**: the remaining checks come first.
+
+## 2026-12-02: v0.4.0-alpha, phase 1 (finished) and phase 2
+
+**Phase 1, the rest**
+- **Upgrade from v0.3.0** (its release zip, a new save, 4:3 and the FPS counter chosen):
+  - v0.4.0 offered the rebuild from the extracted disc;
+  - backup `2026-12-02_02-18-02` (19 files) was made first;
+  - the rebuild took 31 s;
+  - every save file was unchanged, and the save shows in the game;
+  - `widescreen = 0` was read as the 4:3 aspect ratio, and the counter stayed on;
+  - `game\tools\dtk.exe` is in place.
+- **Earlier features re-checked on the merged build:**
+  - Unlock all passwords ("file 0 unlocked");
+  - first person on HOME (sights in, then out);
+  - F12 screenshot;
+  - background pause: "SparkPark - paused", no frames for 7 s, then on again, now with WASAPI.
+
+**Phase 2: bindings after upstream v0.2.0's overhaul** (defaults; all rebindable, two slots each, in three layers)
+
+| Wii Remote | Park | Menus | Minigames | Keyboard / mouse (all layers) |
+|---|---|---|---|---|
+| D-pad | D-pad, left stick | (same) | (same) | WASD / arrows |
+| 2 | A | A | A | Space / X |
+| 1 | X (dash) | B (back) | X | Left click / Z |
+| A | B | X | RT / B (shoot) | Right click / Enter |
+| B | Y / RT | Y / RT | Y / LT | V / Left Ctrl |
+| + | Start | | | P |
+| − | Back | | | M |
+| HOME (first person) | Right-stick click | | | Home / H |
+| Shake / Shake 2 | LB / RB | | | Q / Left Shift, E |
+| Camera / pointer | Right stick | | | Mouse |
+
+- **Fixed keys:**
+  - Alt+Enter: fullscreen;
+  - F3: FPS counter; F12: screenshot;
+  - Esc: releases the mouse;
+  - in the Options tab: Delete / Y clears a binding;
+  - in the builder: Esc / B goes back after a disc warning.
+- **Unbound:** left-stick click, middle mouse button.
+- **Camera/pointer toggle:** the owner's pick from 2026-11-09 (left-stick click, middle mouse button) still conflicts with nothing, so it stays. CLAUDE.md is updated to say so. Not implemented yet.
