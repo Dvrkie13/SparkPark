@@ -508,3 +508,11 @@ v0.4.0 is **not published**: the remaining checks come first.
   - in the builder: Esc / B goes back after a disc warning.
 - **Unbound:** left-stick click, middle mouse button.
 - **Camera/pointer toggle:** the owner's pick from 2026-11-09 (left-stick click, middle mouse button) still conflicts with nothing, so it stays. CLAUDE.md is updated to say so. Not implemented yet.
+
+## 2026-12-02: v0.4.0-alpha, phase 3: release
+
+- README, CHANGELOG (v0.4.0-alpha), the zip's README.txt and NOTICES.txt updated.
+- **Release zip** built from `21edf6e`: `SparkPark-v0.4.0-alpha.zip`, 93,936,373 bytes, 3,535 files, sha256 `0c7cedf0…2746b4d8`.
+- **Audit PASS:** 0 game code, 0 disc data, no texture or language packs. The report is in `D:\SparkPark-build\release-0.4.0\audit\`.
+- **Notes:** `D:\SparkPark-build\release-0.4.0\v0.4.0-alpha-notes.md`.
+- **Published while the owner was away**, as they asked ("push it as a release and not as a tag"): `main` pushed, then the GitHub release created with `gh` (GitHub makes its tag; no local tags pushed).
