@@ -516,3 +516,12 @@ v0.4.0 is **not published**: the remaining checks come first.
 - **Audit PASS:** 0 game code, 0 disc data, no texture or language packs. The report is in `D:\SparkPark-build\release-0.4.0\audit\`.
 - **Notes:** `D:\SparkPark-build\release-0.4.0\v0.4.0-alpha-notes.md`.
 - **Published while the owner was away**, as they asked ("push it as a release and not as a tag"): `main` pushed, then the GitHub release created with `gh` (GitHub makes its tag; no local tags pushed).
+- **Push note:** GitHub refused the first push (GH007): the account now blocks pushes whose commits carry its private email address.
+  - Only the unpushed SparkPark commits were rewritten to the account's GitHub noreply address. The tree is identical, and upstream's commits kept their hashes.
+  - This repo's `user.email` is now the noreply address. Global git config and GitHub settings are untouched.
+  - The pre-rewrite branch is kept locally as `backup-before-email-fix`.
+- **Published [SparkPark v0.4.0-alpha](https://github.com/Dvrkie13/SparkPark/releases/tag/v0.4.0-alpha)** (pre-release, target `af712d1`).
+- **Checked as a visitor:**
+  - **1 asset**, the zip: 93,936,373 bytes, digest matching the audited sha256. A fresh download is byte-identical.
+  - The fork's tags are only v0.1.0/v0.2.0/v0.3.0/v0.4.0-alpha.
+  - The update check sees `v0.4.0-alpha`.
