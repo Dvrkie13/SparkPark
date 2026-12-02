@@ -80,6 +80,60 @@ Upstream's known gaps (from its README at fork time): missing fog, indirect text
 
 Remaining upstream gaps after v0.1.4: dynamic lighting, logic ops, z-textures, lines/points; silent Wii Remote speaker; no Nunchuk.
 
+**Upstream v0.1.5-beta (11 Nov):**
+- Aspect ratio: 16:9, 4:3, and 16:10 / 21:9 ultrawide that show more; the HUD and menus stay 16:9 in the middle.
+- Dolphin texture packs from a `textures` folder beside the game.
+- Autosave (off by default): saves when you make a friend or change area.
+- Photos copied to the SD card from Misdreavus's album are saved as JPEGs to a folder you choose.
+- Hold + (half a second) to skip the opening or ending movie.
+- Steam Deck through Proton, documented but untested.
+
+**Upstream v0.1.6-beta (15 Nov):**
+- Smoother park: identical objects share their prepared draws, and about 220 MB less GPU memory on the Thor.
+- Wii save import/export in Options > Gameplay (a Wii's `data.bin`, Dolphin's files, or a zip).
+- The Hold screen no longer waits, so the title comes up in about 3 s.
+- Lava heat haze fixed.
+- An incomplete image or an NKit ISO is refused with the reason.
+- Android fixes.
+
+**Upstream v0.1.7-beta (15 Nov):**
+- Sound on Windows through WASAPI, following the default device.
+- Blaziken's Boulder Bash: one press swings.
+
+**Upstream v0.1.8-beta (17 Nov):**
+- Controllers on Windows through SDL3 (PlayStation, Switch Pro, 8BitDo; rumble). `SDL3.dll` (the Vulkan SDK's) and `vcruntime140.dll` go beside the exe; without them, XInput only.
+- Rotom's colours on Android.
+- The right stick moves the pointer faster in the aiming minigames.
+
+**Upstream v0.2.0-beta (23 Nov):**
+- Languages: Japanese, French, German, Italian and Spanish, from the player's own JP (R8AJ01) or EU (R8AP01) disc, made in-game into a language pack (Options > Gameplay > Language).
+- Minigame instructions name the player's keys and buttons.
+- Audio options: music, effects and cries volumes, and the cries' language.
+- Gyro aiming and steering (SDL3 controllers, off by default).
+- A controls overhaul:
+  - B is back in menus and X dashes; RT shoots in the minigames;
+  - PlayStation and Nintendo button prompts, and a Nintendo-layout swap;
+  - camera speed, invert X and dead zone.
+- RecompLauncher support (`recomplauncher.json`).
+- Ending-movie hang fixed; Android touch stutter fixed; Android rumble.
+
+**Roadmap items now delivered by upstream** (merge them; don't build them again):
+- **Widescreen →** upstream's aspect ratio setting.
+- **Skip intro / movies →** upstream's faster start and hold + to skip.
+- **Texture packs** (Batch 4) → upstream's Dolphin loader. It reads PNG only, not DDS.
+- **Photo saving to a folder →** upstream's SD copy (Batch 3's export is partly covered).
+- **Controller prompts per device** (Batch 3) → upstream's PlayStation/Nintendo prompts.
+- **Gyro and rumble** (Batch 6) → upstream's SDL3 gyro and rumble.
+- **Audio volumes**, **camera speed / invert / dead zone** → upstream's options.
+- **Steam Deck via Proton** (Batch 4, step 1) → upstream's README steps, untested.
+
+**Language packs (verification rule):**
+- The game itself always runs from **R8AE01 Rev 0** (warn-and-continue for WBFS/scrubbed).
+- JP (R8AJ01) and EU (R8AP01) discs are accepted **only** by the language-pack import, never as the game disc.
+- Language packs, texture packs and texture dumps are game data: keep them out of the repo (`.gitignore`), the release zip and any logs or reports.
+
+**RecompLauncher:** SparkPark ships nothing for it. Its manifest installs a release asset and runs it with `--prepare` and `--game`, which assumes a prebuilt game in the download. See docs/PROGRESS.md (v0.4.0, phase 1) for whether SparkPark's build-on-your-PC flow could fit.
+
 ## Merging upstream
 
 - Merge upstream releases into SparkPark regularly (`git fetch upstream`, merge the release commit). Resolve conflicts in favour of upstream's game/runtime fixes while keeping SparkPark's builder, branding, verification and guards.

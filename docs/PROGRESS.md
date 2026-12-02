@@ -396,3 +396,34 @@ On branch `merge-upstream-0.1.4` (not pushed).
 - The camera/pointer toggle (left-stick click, middle mouse button) and the right stick as a pointer.
 - The rest of Batch 1's list in CLAUDE.md: the Picture prompt starting on Yes, not taking focus at start, rolling daily backups.
 - The `RECOMP_ATTRACTION` early-save crash, which blocks checking Aqua Dash's indirect texturing and Rhyperior's controls in tests.
+
+## 2026-12-02: v0.4.0-alpha, phase 0: status check
+
+The owner asked me to carry on without stopping (overnight) and to publish the release at the end if everything checks out. Decisions that would normally go to the owner are recorded in these entries under "Decided while the owner was away".
+
+**SparkPark's state**
+- **Latest published release:** v0.3.0-alpha (2026-11-09), the zip as its only asset.
+- **Merged from upstream:** v0.1.4-beta (`9b5804e`). `main` = `origin/main` = `12ded32`; nothing committed is unreleased except the CLAUDE.md/PROGRESS notes after the release.
+
+**Upstream since then** (summaries now in CLAUDE.md): v0.1.5, v0.1.6, v0.1.7, v0.1.8 and v0.2.0-beta (`339f9e3`, 23 Nov, the latest); 23 commits, 86 files.
+- **v0.1.5:** aspect ratios, Dolphin texture packs, autosave, photos to a folder, hold + to skip movies.
+- **v0.1.6:** smoother park, Wii save import/export, faster start, lava haze, NKit/incomplete images refused.
+- **v0.1.7:** WASAPI sound, one-press Boulder Bash.
+- **v0.1.8:** SDL3 controllers, faster aiming pointer.
+- **v0.2.0:** languages from JP/EU discs, audio volumes, gyro, controls overhaul, RecompLauncher manifest.
+
+**What conflicts with SparkPark**
+- **Batch 1 overlaps:** our Widescreen setting vs upstream's aspect ratio; our hold + to skip vs upstream's (0.5 s); the faster start. Upstream's versions replace ours.
+- **Background pause:** it holds sound through `audio_pause()` (waveOut) and rumble through `input_pause()` (XInput). Upstream replaced both with WASAPI and SDL3, so both hooks have to be redone on the new code.
+- **Disc check:** upstream's `disc_verify.c` now also refuses NKit and incomplete images. JP/EU discs must be accepted only by the language-pack import. The builder uses the same module, so it gets those changes.
+- **Language packs:** made in-game, using `tools\dtk.exe` beside the program. SparkPark's game folder has no `tools\`, so the builder must copy dtk there. Packs, texture packs and dumps must stay out of git, the zip and logs.
+- **SDL3:** upstream bundles the Vulkan SDK's `SDL3.dll` plus `vcruntime140.dll`. Our SDK was installed without the optional SDL component.
+- **Update check (`update.c`) and branding** (`import_win32.c`, window titles): keep SparkPark's.
+- **Save backups:** upstream's Wii save import replaces the live save from the game, which SparkPark's builder backups don't cover.
+- **`recomplauncher.json`** names upstream's repo, so it would point players at a download containing game code.
+- **Both sides changed 18 files:** README, `release_readme.txt`, `audio_win32`, `boot`, `import_win32`, `input_win32`, `options`, `settings`, `gl_backend`, `gx_frames`, `vk_backend`, `window_win32`, `hle_game`, `hle_nand`, `host_settings.h`, `ppc.h`, `runtime.c`, `build.py`.
+
+**Decided while the owner was away**
+- **No SDL3 in v0.4.0.** Getting it means a new download (the SDK's SDL component, or SDL's own release), and the owner approves downloads. The game falls back to XInput, as upstream's does without it. PlayStation, Switch and 8BitDo pads and gyro wait for the owner's OK to fetch SDL3; they're listed as a known issue.
+- **`recomplauncher.json` is removed from SparkPark's tree.** It would send RecompLauncher users to upstream's releases (game code), which SparkPark never points players at.
+- **The CLAUDE.md the owner described** (with v0.1.5–v0.2.0, a delivered-items list, a language-pack rule and a RecompLauncher note) wasn't on disk. I added those sections myself from upstream's release notes and the owner's instructions.
