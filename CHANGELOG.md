@@ -4,6 +4,34 @@ SparkPark is a fork of [PokePark Wiicompiled](https://github.com/MildRain479/Pok
 
 This changelog lists what SparkPark adds on top. SparkPark never distributes game data or code built from it: its download is a builder that makes the game on the player's PC from their own disc.
 
+## v0.4.0-alpha — 2026-12-02
+
+Everything upstream has through **PokePark Wiicompiled v0.2.0-beta**, delivered through SparkPark's builder.
+
+### From upstream (merged, not re-implemented)
+- **v0.1.5-beta:** aspect ratios (4:3, 16:9, and 16:10 / 21:9 that show more, HUD kept 16:9 in the middle); Dolphin texture packs; autosave (off by default); photos copied from Misdreavus's album saved as JPEGs to a folder of your choice; hold + for half a second to skip the opening or ending movie.
+- **v0.1.6-beta:** smoother park (identical objects share their prepared draws); Wii save import/export in Options > Gameplay; the title in about 3 s; lava heat haze fixed; NKit and incomplete images refused with the reason.
+- **v0.1.7-beta:** sound through WASAPI, following the default output device; one press swings in Blaziken's Boulder Bash.
+- **v0.1.8-beta:** a faster pointer in the aiming minigames. (Its SDL3 controller support isn't in SparkPark's builder yet: see below.)
+- **v0.2.0-beta:** languages (Japanese, French, German, Italian, Spanish) made in the game from the player's own JP or EU disc; minigame instructions that name your keys; music, effects and cries volumes; a controls overhaul (menus and minigames bound apart, PlayStation/Nintendo prompts, a Nintendo layout, camera speed, invert X, dead zone); the ending movie's hang fixed.
+
+### Added
+- **The builder puts `tools\dtk.exe` beside the game**, so its language-pack import (upstream's) can read your JP/EU disc.
+- **The builder runs upstream's file check first:** an NKit ISO or an image cut short is refused, as in the game's own import.
+- **Translations** for SparkPark's own Options rows.
+
+### Changed
+- **SparkPark's Widescreen setting and its hold + to skip are replaced by upstream's** aspect ratio and hold + to skip. A v0.3 `settings.ini` with `widescreen = 0` opens in 4:3. The "Skipping" bar now follows upstream's half-second hold.
+- **Pause in background** works with upstream's WASAPI sound (silence while paused) and stops SDL3 rumble too.
+- The player build links `uuid` (the save import's and photo folder's dialogs).
+- `.gitignore` covers texture packs, language packs, texture dumps and save backups (all game data).
+
+### Removed
+- `recomplauncher.json` (upstream v0.2.0's RecompLauncher manifest): it points at upstream's releases, which hold a program with game code in it.
+
+### Not yet in SparkPark
+- **SDL3** (PlayStation, Switch and 8BitDo controllers, and gyro): upstream ships the Vulkan SDK's `SDL3.dll` and `vcruntime140.dll`. SparkPark's builder doesn't include them yet, so the game uses XInput (Xbox-style controllers).
+
 ## v0.3.0-alpha — 2026-11-09
 
 Everything upstream has through **PokePark Wiicompiled v0.1.4-beta**, delivered through SparkPark's builder, plus safe updating and roadmap Batch 1. Measurements are in `docs/PERFORMANCE.md`.

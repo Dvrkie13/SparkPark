@@ -1,4 +1,4 @@
-SparkPark v0.3.0-alpha
+SparkPark v0.4.0-alpha
 ======================
 
 SparkPark is an unofficial PC recompilation of PokePark Wii: Pikachu's
@@ -73,6 +73,13 @@ Keys in the game:
 The game pauses while another window is in front (Options > Display >
 Pause in background).
 
+Other languages: Options > Gameplay > Language pack makes Japanese text
+from your own Japanese disc (R8AJ01), or French, German, Italian and Spanish
+from your own European disc (R8AP01). The packs are made on your PC, in a
+"languages" folder beside the game; the game itself still runs from the USA
+disc. Texture packs made for Dolphin go in a "textures" folder beside the
+game. Both are made from discs: don't share them.
+
 
 Where your game and saves are kept
 ----------------------------------
@@ -80,6 +87,8 @@ Where your game and saves are kept
   game\SparkParkGame.exe   the game, built on your PC
   game\R8AE01\             the files from your disc; your saves are in nand\
   game\settings.ini        your settings
+  game\languages\         language packs you made (from your own JP/EU disc)
+  game	extures\          texture packs you added
   build.json               says the build is complete, and by which version
   backups\                 copies of your saves, made before each rebuild
   logs\build.log           what the builder did (look here if a build fails)
@@ -108,6 +117,8 @@ Known issues (alpha)
 - "Would you like to choose this Picture?" starts on No: press left before
   confirming.
 - The game window takes focus when it opens.
+- Only Xbox-style controllers for now: PlayStation, Switch and 8BitDo pads
+  and gyro controls need SDL3, which isn't in SparkPark yet.
 
 
 Legal

@@ -29,7 +29,10 @@ original disc's Redump hash (SHA-1
 `c9a6f7601fd54b5e21a0909084839d30874a9a37`). Another game, region or
 revision, or a patched copy, is refused with the reason. A WBFS or
 scrubbed copy gets a warning you can continue past, as those usually play
-fine. The game is recompiled and built on your PC, from your disc.
+fine. An NKit ISO or an incomplete image is refused too. A Japanese
+(R8AJ01) or European (R8AP01) disc is only used to make a language pack
+(see [Language and audio](#language-and-audio)); the game itself always
+runs from the USA disc. The game is recompiled and built on your PC, from your disc.
 
 > **Alpha.** The download from [Releases](../../releases) is the one-time
 > builder, not the game: it contains no game code, and SparkPark never
@@ -153,10 +156,6 @@ which writes a `data.bin` to copy to the SD card.
 
 ### Graphics
 
-- **Widescreen.** The game runs in its native 16:9 mode, with its
-  widescreen pictures and layouts, at full horizontal resolution rather
-  than squeezed for a TV to stretch. The Widescreen setting switches it
-  to 4:3 (from the next start).
 - **High resolution.** Renders at 1x to 6x the Wii's resolution, or to
   fit the window. 3x is pixel for pixel on a 1440p display.
 - **High frame rates.** 30 fps (the game's own), 60 fps, or 120, 144,
@@ -182,8 +181,10 @@ which writes a `data.bin` to copy to the SD card.
 
 - **Keyboard and mouse**, with a **mouse-controlled camera** that turns
   and tilts the player camera, even while running.
-- **Controllers**: Xbox, PlayStation, Switch and most others, with
-  rumble (off, light, normal or strong) on Windows and Android.
+- **Controllers**, with rumble (off, light, normal or strong). Upstream
+  reads PlayStation, Switch and most other controllers through SDL3;
+  SparkPark's builder doesn't include SDL3 yet, so on SparkPark it's
+  Xbox-style (XInput) controllers for now.
 - **Fully rebindable.** Each Wii Remote button has two keyboard or mouse
   slots and two controller slots.
 - **Menus have buttons of their own.** Select, Back, A and B in the
@@ -210,7 +211,8 @@ which writes a `data.bin` to copy to the SD card.
   controller, and steer the flying, swimming, sliding and rolling
   minigames by tilting it (all but Rayquaza's, which is steered with the
   stick). The minigames' instructions then say what to tilt or turn.
-  Both are off until turned on in Options > Controller.
+  Both are off until turned on in Options > Controller. (They need
+  SDL3, which SparkPark doesn't include yet.)
 - A **Nintendo layout** setting, swapping A with B and X with Y.
 - Camera speed (mouse and right stick apart), inverted camera up/down
   and left/right, and the sticks' dead zone.
@@ -263,7 +265,7 @@ Optional changes to the game's balance, all off (100%) by default:
 
 ### Quality of life
 
-- **Faster start-up.** The title screen comes up about 7 s after launch
+- **Faster start-up.** The title screen comes up about 3 s after launch
   instead of about 28 s.
 - **An in-game Options menu.** It's in the PokéPark Pad (pause menu) and
   on the save files screen, in the game's own style. Changes apply
@@ -272,7 +274,7 @@ Optional changes to the game's balance, all off (100%) by default:
   Misdreavus's album) asks for a folder, and the photos are saved
   there as JPEGs.
 - **Skip movies.** Hold + for half a second to skip the opening or the
-  ending movie.
+  ending movie (SparkPark shows a "Skipping" bar while you hold).
 - **Autosave.** With Options > Gameplay > Autosave on, the game saves
   itself, as the PokéPark Pad's Save does, whenever you make a friend
   or enter another area. It's off by default.
@@ -288,9 +290,6 @@ Optional changes to the game's balance, all off (100%) by default:
   front, the game stops, its sound goes quiet and it takes no input, then
   carries on where it was. The "Pause in background" setting turns it
   off.
-- **Hold + to skip a movie** (SparkPark), such as the opening after New
-  Game. A "Skipping" bar shows while you hold. Setting: "Hold + to skip
-  movies".
 - **Frame rate counter** (SparkPark): **F3**, or the "Show FPS" setting.
 - **Screenshots** (SparkPark): **F12** saves a PNG in
   `Pictures\SparkPark`.
@@ -344,10 +343,12 @@ releases it, and a click captures it again.
 
 ## Known issues
 
-SparkPark (v0.3.0-alpha):
+SparkPark (v0.4.0-alpha):
 
 - **Tested on one PC so far.** Builds on slower PCs will take longer;
   please report how long yours took.
+- **No SDL3 yet:** only Xbox-style controllers work, and gyro controls
+  aren't available. Upstream's SDL3 support comes with a later release.
 - **From a USB hard drive the disc check is slow** (it reads the whole
   image: about 2 minutes at 40 MB/s; the caption shows its progress). Copy
   the image to an SSD first for a faster start.
