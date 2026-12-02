@@ -427,3 +427,44 @@ The owner asked me to carry on without stopping (overnight) and to publish the r
 - **No SDL3 in v0.4.0.** Getting it means a new download (the SDK's SDL component, or SDL's own release), and the owner approves downloads. The game falls back to XInput, as upstream's does without it. PlayStation, Switch and 8BitDo pads and gyro wait for the owner's OK to fetch SDL3; they're listed as a known issue.
 - **`recomplauncher.json` is removed from SparkPark's tree.** It would send RecompLauncher users to upstream's releases (game code), which SparkPark never points players at.
 - **The CLAUDE.md the owner described** (with v0.1.5–v0.2.0, a delivered-items list, a language-pack rule and a RecompLauncher note) wasn't on disk. I added those sections myself from upstream's release notes and the owner's instructions.
+
+## 2026-12-02: v0.4.0-alpha, phase 1 (in progress; stopped at the usage limit)
+
+On branch `merge-upstream-0.2.0` (not pushed, nothing released).
+
+**Done**
+- **Merged upstream v0.2.0-beta** (`26f32be`); the conflicts are listed in the merge commit.
+  - SparkPark's Widescreen and hold + to skip were replaced by upstream's aspect ratio and hold + (the "Skipping" bar now follows upstream's timer).
+  - Background pause redone for WASAPI and SDL3 rumble.
+  - `recomplauncher.json` removed.
+- **Follow-ups:**
+  - the builder copies `tools\dtk.exe` beside the game (for language packs);
+  - the player build links `uuid`;
+  - SparkPark's Options rows are translated;
+  - `.gitignore` covers textures, languages, dumps and backups;
+  - the builder runs upstream's file check (NKit / incomplete images refused);
+  - version 0.4.0-alpha.
+- **Builds:** MSVC and clang. Unit tests: 2,814,811 checks, 0 failures.
+- **Test zip:** 94.0 MB, 3,535 files. Audit PASS: 0 game code, 0 disc data, 54 runtime objects.
+- **Through the launcher** (the owner's ISO): built in 83 s; `game\tools\dtk.exe` in place.
+- **Checked** (frames in `D:\SparkPark-build\v04\shots`, runs in `v04\run-*`):
+  - hold + skips the opening;
+  - the 21:9 and 16:10 windows;
+  - a test Dolphin pack (my own checkerboard PNGs named by logged hashes) replaces the park's textures;
+  - the update check: "the latest release is v0.3.0-alpha";
+  - PlayStation prompts on the title (icons = 2);
+  - Options > Audio shows the Music, Sound effects and Cries volumes and the cries' language.
+
+**Not checked, and why**
+- **Autosave:** no area change or new friend in the scripted run.
+- **Photo to a folder:** the camera comes later in the story.
+- **Language pack:** no JP/EU disc on this PC.
+- **Gyro and PlayStation/Switch pads:** no SDL3; it needs the owner's OK to download.
+
+**Left**
+- the upgrade test from v0.3.0;
+- re-checking the earlier features (first person, password, F3/F12, background pause);
+- phase 2 (bindings, toggle);
+- phase 3 (README, CHANGELOG, notes, release).
+
+v0.4.0 is **not published**: the remaining checks come first.
