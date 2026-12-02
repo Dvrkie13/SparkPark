@@ -532,6 +532,13 @@ static bool build_steps(std::string& why, bool& refuse_disc) {
         return false;
     }
     fs::copy(gApp / "prompts", game / "prompts", fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+    // The game makes language packs from the player's JP/EU disc itself (upstream v0.2.0's
+    // langpack_win32.c), reading it with tools\dtk.exe beside the game.
+    fs::create_directories(game / "tools", ec);
+    fs::copy_file(gApp / "tools" / "dtk.exe", game / "tools" / "dtk.exe", fs::copy_options::overwrite_existing, ec);
+    if (fs::exists(gApp / "tools" / "dtk_license.txt"))
+        fs::copy_file(gApp / "tools" / "dtk_license.txt", game / "tools" / "dtk_license.txt",
+                      fs::copy_options::overwrite_existing, ec);
 
     // The "build complete" marker; later starts of this version go straight into the game. For a
     // rebuild from the extracted files, the disc's hash and image path are the last build's.

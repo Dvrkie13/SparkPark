@@ -80,3 +80,10 @@ desktop.ini
 
 # SparkPark builder: generated from docs/launcher by builder/make_ui.py
 /builder/ui/
+
+# SparkPark: texture packs, language packs (made from the player's JP/EU disc),
+# texture dumps and save backups are game data: never in the repo or the zip
+textures/
+languages/
+dump/
+backups/

@@ -27,6 +27,9 @@ static const char* const kText[][LANGUAGES] = {
     {"Filtering", "フィルタリング", "Filtrage", "Filterung", "Filtraggio", "Filtrado"},
     {"Texture pack", "テクスチャパック", "Pack de textures", "Texturpaket", "Pacchetto texture", "Pack de texturas"},
     {"Renderer", "レンダラー", "Rendu", "Renderer", "Renderer", "Renderizador"},
+    /* SparkPark's rows */
+    {"Show FPS", "FPSを　ひょうじ", "Afficher les IPS", "FPS anzeigen", "Mostra FPS", "Mostrar FPS"},
+    {"Pause in background", "はいけいで　ていし", "Pause en arrière-plan", "Pause im Hintergrund", "Pausa in background", "Pausa en segundo plano"},
     {"Updates", "アップデート", "Mises à jour", "Updates", "Aggiornamenti", "Actualizaciones"},
     {"Close game", "ゲームを　おわる", "Quitter le jeu", "Spiel beenden", "Chiudi il gioco", "Cerrar el juego"},
     {"Text speed", "もじの　はやさ", "Vitesse du texte", "Textgeschwindigkeit", "Velocità testo", "Velocidad del texto"},
