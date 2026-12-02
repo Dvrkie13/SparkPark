@@ -61,6 +61,17 @@ def vulkan_sdk() -> str | None:
     return None
 
 
+def sdl3_dir() -> str | None:
+    """SDL3 for the runtime's controller code (input_win32.c, RECOMP_SDL3): SPARKPARK_SDL3 names the
+    x86_64-w64-mingw32 folder of SDL's official SDL3-devel-*-mingw.zip. Only its headers are used
+    here; the game loads SDL3.dll from beside itself at start (the builder puts it there), and
+    without it reads Xbox controllers through XInput."""
+    d = os.environ.get("SPARKPARK_SDL3")
+    if d and os.path.exists(os.path.join(d, "include", "SDL3", "SDL_gamepad.h")):
+        return d
+    return None
+
+
 def vulkan_shaders_header(sdk: str, out_dir: str) -> None:
     """vk_shaders.h as tools/recomp/build.py makes it: each shader as a C array of SPIR-V."""
     glslc = os.path.join(sdk, "Bin", "glslc.exe")
@@ -159,6 +170,13 @@ def cmd_runtime(a) -> int:
         print(f"runtime: with the Vulkan device ({sdk})", flush=True)
     else:
         print("runtime: no Vulkan SDK (VULKAN_SDK): OpenGL only", flush=True)
+    sdl = sdl3_dir()
+    if sdl:
+        includes.append(os.path.join(sdl, "include"))
+        extra = (*extra, "RECOMP_SDL3")
+        print(f"runtime: with SDL3 controllers ({sdl})", flush=True)
+    else:
+        print("runtime: no SDL3 (SPARKPARK_SDL3): controllers through XInput alone", flush=True)
     objs = compile_all(runtime_sources(), os.path.join(a.out, "obj"), includes, "runtime", extra)
     lib = os.path.join(a.out, "libsparkpark_runtime.a")
     if os.path.exists(lib):

@@ -6,6 +6,7 @@ embedded Python, a trimmed llvm-mingw, decomp-toolkit and the button prompt icon
 
   python builder/package.py stage --out <dir> --launcher <SparkPark.exe> --llvm <llvm-mingw dir>
                                   --python <python embeddable dir> --dtk <dtk.exe>
+                                  --sdl3 <SDL3-devel-*-mingw.zip's x86_64-w64-mingw32 dir>
 """
 import argparse
 import glob
@@ -56,6 +57,15 @@ def stage(a):
     if not a.opengl_only and not (sdk and os.path.exists(os.path.join(sdk, "Include", "vulkan", "vulkan.h"))):
         sys.exit("VULKAN_SDK isn't set to a Vulkan SDK: the runtime would be OpenGL only "
                  "(pass --opengl-only if that is what you want)")
+    # SDL3 reads PlayStation, Switch and most other controllers, and their gyro; without it the game
+    # reads Xbox controllers alone, which a release shouldn't do by accident either.
+    sdl_dll = os.path.join(a.sdl3, "bin", "SDL3.dll") if a.sdl3 else None
+    if a.sdl3 and not (os.path.exists(sdl_dll) and
+                       os.path.exists(os.path.join(a.sdl3, "include", "SDL3", "SDL_gamepad.h"))):
+        sys.exit(f"--sdl3 {a.sdl3}: no bin/SDL3.dll and include/SDL3 there (the x86_64-w64-mingw32 folder "
+                 "of SDL's SDL3-devel-*-mingw.zip)")
+    if not a.sdl3 and not a.no_sdl3:
+        sys.exit("no --sdl3: the game would read Xbox controllers alone (pass --no-sdl3 if that is what you want)")
     os.makedirs(out)
     subprocess.check_call([sys.executable, os.path.join(HERE, "make_ui.py")])
     shutil.copy2(a.launcher, os.path.join(out, "SparkPark.exe"))
@@ -63,6 +73,9 @@ def stage(a):
     os.makedirs(os.path.join(out, "tools"))
     shutil.copy2(a.dtk, os.path.join(out, "tools", "dtk.exe"))
     shutil.copy2(os.path.join(ROOT, "recomp", "assets", "dtk_license.txt"), os.path.join(out, "tools"))
+    if sdl_dll:  # the builder copies these beside the game it builds
+        shutil.copy2(sdl_dll, os.path.join(out, "tools", "SDL3.dll"))
+        shutil.copy2(os.path.join(HERE, "assets", "sdl3_license.txt"), os.path.join(out, "tools"))
     for f in ("README.txt", "NOTICES.txt"):
         shutil.copy2(os.path.join(HERE, "assets", f), out)
     copytree(os.path.join(ROOT, "recomp", "assets", "prompts"), os.path.join(out, "prompts"))
@@ -89,6 +102,9 @@ def stage(a):
     rt_tmp = os.path.join(os.path.dirname(out), os.path.basename(out) + "-runtime-build")
     shutil.rmtree(rt_tmp, ignore_errors=True)
     env = dict(os.environ, SPARKPARK_LLVM=a.llvm)
+    env.pop("SPARKPARK_SDL3", None)
+    if a.sdl3:
+        env["SPARKPARK_SDL3"] = a.sdl3
     subprocess.check_call([sys.executable, os.path.join(ROOT, "tools", "sparkpark", "build_player.py"), "runtime",
                            "--out", rt_tmp], env=env)
     os.makedirs(os.path.join(out, "runtime"))
@@ -107,6 +123,8 @@ def stage(a):
         shutil.copy2(f, os.path.join(lic, "llvm-mingw", "mingw-w64"))
     shutil.copy2(os.path.join(a.python, "LICENSE.txt"), os.path.join(lic, "python-LICENSE.txt"))
     shutil.copy2(os.path.join(HERE, "fonts", "OFL.txt"), os.path.join(lic, "Baloo2-OFL.txt"))
+    if sdl_dll:
+        shutil.copy2(os.path.join(HERE, "assets", "sdl3_license.txt"), os.path.join(lic, "SDL3-zlib.txt"))
     with open(os.path.join(lic, "Icons8.txt"), "w", newline="\r\n") as f:
         f.write("The button prompt icons in prompts\\ are by Icons8 (https://icons8.com),\n"
                 "as credited by PokePark Wiicompiled.\n")
@@ -144,6 +162,8 @@ def main() -> int:
     s.add_argument("--llvm", required=True)
     s.add_argument("--python", required=True)
     s.add_argument("--dtk", required=True)
+    s.add_argument("--sdl3", help="the x86_64-w64-mingw32 folder of SDL's SDL3-devel-*-mingw.zip")
+    s.add_argument("--no-sdl3", action="store_true", help="allow a release without SDL3 (XInput alone)")
     s.add_argument("--opengl-only", action="store_true", help="allow a runtime without the Vulkan device")
     a = ap.parse_args()
     return {"stage": stage, "zip": make_zip}[a.cmd](a)

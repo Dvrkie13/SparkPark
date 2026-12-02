@@ -1,4 +1,4 @@
-SparkPark v0.4.0-alpha
+SparkPark v0.4.1-alpha
 ======================
 
 SparkPark is an unofficial PC recompilation of PokePark Wii: Pikachu's
@@ -59,7 +59,9 @@ file screen when a newer one is out; Options > Display > Updates opens the
 page or turns the check off. Nothing is downloaded by itself.
 
 
-Controls: keyboard and mouse or an Xbox-style controller. The builder works
+Controls: keyboard and mouse or a controller (Xbox, PlayStation, Switch,
+8BitDo and most others, through SDL3; gyro aiming and steering for the
+controllers that have it, in Options > Controller). The builder works
 with the mouse, Enter/Space or the controller's A button. In the game,
 Options are in the pause menu (the PokePark Pad) and on the save file screen.
 
@@ -117,8 +119,6 @@ Known issues (alpha)
 - "Would you like to choose this Picture?" starts on No: press left before
   confirming.
 - The game window takes focus when it opens.
-- Only Xbox-style controllers for now: PlayStation, Switch and 8BitDo pads
-  and gyro controls need SDL3, which isn't in SparkPark yet.
 
 
 Legal

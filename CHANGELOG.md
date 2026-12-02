@@ -4,6 +4,17 @@ SparkPark is a fork of [PokePark Wiicompiled](https://github.com/MildRain479/Pok
 
 This changelog lists what SparkPark adds on top. SparkPark never distributes game data or code built from it: its download is a builder that makes the game on the player's PC from their own disc.
 
+## v0.4.1-alpha — 2026-12-02
+
+### Added
+- **SDL3 controllers.** The release now carries SDL's official `SDL3.dll` (SDL 3.4.20, the MinGW-w64 build, zlib license), and the builder copies it beside the game. Upstream's SDL3 support (v0.1.8 and v0.2.0) now works in SparkPark: PlayStation, Switch, 8BitDo and most other controllers over USB or Bluetooth, their own button prompts, rumble, and gyro aiming and steering (Options > Controller, off by default). Without the DLL the game still reads Xbox controllers through XInput.
+- The runtime library is built with SDL3's headers (`SPARKPARK_SDL3` in `build_player.py`); `package.py stage` takes `--sdl3` and refuses to stage without it unless `--no-sdl3` is given.
+
+### Changed
+- SparkPark's DLL is SDL's own MinGW build, which needs only Windows' DLLs, so no `vcruntime140.dll` is shipped (upstream's, from the Vulkan SDK, needs it).
+
+To update: unzip v0.4.1 and run its `SparkPark.exe`; it offers **Rebuild** from the disc files already extracted, backing up your saves first.
+
 ## v0.4.0-alpha — 2026-12-02
 
 Everything upstream has through **PokePark Wiicompiled v0.2.0-beta**, delivered through SparkPark's builder.

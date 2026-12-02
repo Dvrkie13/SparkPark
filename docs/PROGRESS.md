@@ -525,3 +525,21 @@ v0.4.0 is **not published**: the remaining checks come first.
   - **1 asset**, the zip: 93,936,373 bytes, digest matching the audited sha256. A fresh download is byte-identical.
   - The fork's tags are only v0.1.0/v0.2.0/v0.3.0/v0.4.0-alpha.
   - The update check sees `v0.4.0-alpha`.
+
+## 2026-12-02: v0.4.1-alpha: SDL3
+
+The owner approved fetching SDL3 ("Yes, get SDL3").
+
+- **Source:** SDL's own GitHub release `release-3.4.20` (a month old; 3.4.22 was a day old), `SDL3-devel-3.4.20-mingw.zip`. Its GitHub digest matched the download (sha256 `5d321d3d…00126442`). Unpacked in `D:\SparkPark-build\deps\sdl3-3.4.20\` (outside the repo).
+- **Why the mingw build:** its `SDL3.dll` imports only Windows DLLs (msvcrt, kernel32, setupapi…), so no `vcruntime140.dll` is needed, unlike upstream's Vulkan SDK copy. Its headers suit llvm-mingw.
+- **Wiring:**
+  - `build_player.py runtime`: `SPARKPARK_SDL3` (the package's `x86_64-w64-mingw32` folder) adds SDL's headers and `RECOMP_SDL3`, so upstream's SDL3 code in `input_win32.c` is built into the runtime library. It loads the DLL at start; nothing links against it.
+  - `package.py stage --sdl3 <dir>`: puts `SDL3.dll` and `sdl3_license.txt` in `tools\` and `licenses\SDL3-zlib.txt`; refuses to stage without SDL3 unless `--no-sdl3`.
+  - `launcher.cpp`: after a build, copies both beside `SparkParkGame.exe`.
+  - NOTICES, README, the zip's README.txt and CHANGELOG updated; the known issue is gone.
+- **Zip:** `SparkPark-v0.4.1-alpha.zip`, 95,958,838 bytes, 3,538 files, sha256 `0a93770e…ee1078b7`.
+- **Audit PASS.** The one new program is `tools/SDL3.dll`, matched byte for byte to SDL's official package.
+- **Tested:**
+  - **Upgrade from v0.4.0** (the v0.4 upgrade-test install): Rebuild offered, the save backed up, built from the extracted disc in 32 s. `SDL3.dll`, its license and `tools\dtk.exe` are beside the game.
+  - **In the game:** `SDL3.dll` loads with XInput at input start (about 11 s into a hidden run, after the renderer), and SDL starts with no error.
+- **Not tested:** PlayStation/Switch/8BitDo pads and gyro: only an Xbox-style controller is on this PC.

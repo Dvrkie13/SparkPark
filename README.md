@@ -181,10 +181,10 @@ which writes a `data.bin` to copy to the SD card.
 
 - **Keyboard and mouse**, with a **mouse-controlled camera** that turns
   and tilts the player camera, even while running.
-- **Controllers**, with rumble (off, light, normal or strong). Upstream
-  reads PlayStation, Switch and most other controllers through SDL3;
-  SparkPark's builder doesn't include SDL3 yet, so on SparkPark it's
-  Xbox-style (XInput) controllers for now.
+- **Controllers**, with rumble (off, light, normal or strong): Xbox,
+  PlayStation, Switch, 8BitDo and most others, over USB or Bluetooth,
+  read through SDL3 (since SparkPark v0.4.1, the builder puts SDL's
+  official `SDL3.dll` beside the game).
 - **Fully rebindable.** Each Wii Remote button has two keyboard or mouse
   slots and two controller slots.
 - **Menus have buttons of their own.** Select, Back, A and B in the
@@ -211,8 +211,7 @@ which writes a `data.bin` to copy to the SD card.
   controller, and steer the flying, swimming, sliding and rolling
   minigames by tilting it (all but Rayquaza's, which is steered with the
   stick). The minigames' instructions then say what to tilt or turn.
-  Both are off until turned on in Options > Controller. (They need
-  SDL3, which SparkPark doesn't include yet.)
+  Both are off until turned on in Options > Controller.
 - A **Nintendo layout** setting, swapping A with B and X with Y.
 - Camera speed (mouse and right stick apart), inverted camera up/down
   and left/right, and the sticks' dead zone.
@@ -343,12 +342,10 @@ releases it, and a click captures it again.
 
 ## Known issues
 
-SparkPark (v0.4.0-alpha):
+SparkPark (v0.4.1-alpha):
 
 - **Tested on one PC so far.** Builds on slower PCs will take longer;
   please report how long yours took.
-- **No SDL3 yet:** only Xbox-style controllers work, and gyro controls
-  aren't available. Upstream's SDL3 support comes with a later release.
 - **From a USB hard drive the disc check is slow** (it reads the whole
   image: about 2 minutes at 40 MB/s; the caption shows its progress). Copy
   the image to an SSD first for a faster start.

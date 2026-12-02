@@ -557,6 +557,11 @@ static bool build_steps(std::string& why, bool& refuse_disc) {
     if (fs::exists(gApp / "tools" / "dtk_license.txt"))
         fs::copy_file(gApp / "tools" / "dtk_license.txt", game / "tools" / "dtk_license.txt",
                       fs::copy_options::overwrite_existing, ec);
+    // SDL3 (official mingw build) beside the game: PlayStation, Switch and most other controllers,
+    // and their gyro (input_win32.c loads it at start; without it, Xbox controllers through XInput).
+    for (const wchar_t* f : {L"SDL3.dll", L"sdl3_license.txt"})
+        if (fs::exists(gApp / "tools" / f))
+            fs::copy_file(gApp / "tools" / f, game / f, fs::copy_options::overwrite_existing, ec);
 
     // The "build complete" marker; later starts of this version go straight into the game. For a
     // rebuild from the extracted files, the disc's hash and image path are the last build's.

@@ -1,4 +1,4 @@
-SparkPark v0.4.0-alpha: components and their licenses
+SparkPark v0.4.1-alpha: components and their licenses
 =====================================================
 
 Every component in this folder, where it is, and its license. The full
@@ -72,6 +72,13 @@ runtime\libsparkpark_runtime.a, for the Vulkan renderer)
   https://github.com/KhronosGroup/Vulkan-Headers
   Vulkan itself (vulkan-1.dll) comes with your graphics driver and is not
   included here.
+
+SDL 3.4.20 (Simple DirectMedia Layer), by Sam Lantinga and contributors
+  tools\SDL3.dll, copied beside the game it builds (reads game
+  controllers); the official MinGW-w64 build. Its headers are compiled
+  into runtime\libsparkpark_runtime.a.
+  License: zlib (licenses\SDL3-zlib.txt; also tools\sdl3_license.txt)
+  https://libsdl.org
 
 Button prompt icons, by Icons8
   prompts\
